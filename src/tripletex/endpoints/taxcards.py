@@ -1,11 +1,12 @@
 """Tax cards (skattekort) — reading them, and ordering them from Altinn.
 
-**Undocumented but token-reachable.** None of these paths appear in the official
-specification, yet the specification publishes their *models*
-(`SalaryTaxcardInternal`, `TaxcardEmployeeInternal`, `PrepareTaxcardsArgsInternal`)
-— Tripletex shipped the schemas and withheld the routes. They answer to an API
-token rather than 403-ing like `/v2/tripletexDashboard/*`, so this whole module
-works headlessly. Captured from the UI and verified 2026-09-04.
+**Undocumented, and web-session only since November 2026.** None of these paths
+appear in the official specification, yet the specification publishes their
+*models* (`SalaryTaxcardInternal`, `TaxcardEmployeeInternal`,
+`PrepareTaxcardsArgsInternal`) — Tripletex shipped the schemas and withheld the
+routes. Captured from the UI; they answered an API token on 2026-09-04 and
+2026-11-11, and since 2026-11-20 every one answers `403 code 9000` to a token
+while a web session still gets 200.
 
 Ordering is a legal obligation for a Norwegian employer, which is why the write
 calls are here rather than left out. They are still the sharpest things in this
