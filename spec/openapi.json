@@ -10883,7 +10883,7 @@
       "AssistantAnomaly": {
         "properties": {
           "anomalyId": {
-            "description": "The anomaly id, the one PUT /anomalies/status and the anomaly comments take",
+            "description": "The anomaly id, the one PUT /anomalies/status and the anomaly comments take; null when nothing was written",
             "format": "int64",
             "readOnly": true,
             "type": "integer"
@@ -10930,18 +10930,18 @@
             "type": "string"
           },
           "created": {
-            "description": "True when this call wrote the anomaly. False for a repeat of a finding that is already open, and for edits and assessments",
+            "description": "True when this call wrote the anomaly. False for a repeat of a finding that is already open, and for edits and assessments, and for a dry run",
             "readOnly": true,
             "type": "boolean"
           },
           "id": {
-            "description": "The aggregate anomaly id: the id in GET /anomalies/{id}, in the list, and in the paths of the Assistant endpoints",
+            "description": "The aggregate anomaly id: the id in GET /anomalies/{id}, in the list, and in the paths of the Assistant endpoints; null when nothing was written",
             "format": "int64",
             "readOnly": true,
             "type": "integer"
           },
           "matchedBy": {
-            "description": "When created is false because the finding was already there: KEY when an open anomaly has the same category and anchors, ANCHORS when an open anomaly of the check type the finding is filed under is on one of the same postings (or, without postings, the same voucher). Null when created, and on edits and assessments",
+            "description": "When created is false because the finding was already there: KEY when an open anomaly has the same category, kind and anchors, ANCHORS when an open anomaly of the check type the finding is filed under is on one of the same postings (or, without postings, the same voucher). Null when created, and on edits and assessments",
             "enum": [
               "KEY",
               "ANCHORS"
@@ -10950,9 +10950,17 @@
             "type": "string"
           },
           "previouslyClosed": {
-            "description": "True when the finding exists only as archived or resolved anomalies, or an archived or resolved finding of the Assistant's sits on the same postings, and nothing was written; the anomaly returned is then the latest closed one. Send reconsiderReason to raise it again",
+            "description": "True when the finding (same category, kind and anchors) exists only as archived or resolved anomalies and nothing was written; the anomaly returned is then the latest closed one. Send reconsiderReason to raise it again",
             "readOnly": true,
             "type": "boolean"
+          },
+          "related": {
+            "description": "Other findings of the Assistant's, open or closed, on the same postings or voucher, or, when the finding has neither, on the same account, customer or supplier; at most 10, newest first, the returned anomaly left out. Information only: they never stop a write. Empty on edits and assessments",
+            "items": {
+              "$ref": "#/components/schemas/AssistantRelatedFinding"
+            },
+            "readOnly": true,
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -10969,6 +10977,11 @@
           "title": {
             "readOnly": true,
             "type": "string"
+          },
+          "wouldCreate": {
+            "description": "True only on a dry run (dryRun=true) when nothing stands for the finding yet, so a real call would write it; id and anomalyId are then null. False otherwise",
+            "readOnly": true,
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -11033,7 +11046,7 @@
             "type": "array"
           },
           "kind": {
-            "description": "The sort of finding, a short identifier of letters, digits, '_' and '-'. Kept as a descriptor of the finding; the category and the anchors are what identify it",
+            "description": "The sort of finding, a short identifier of letters, digits, '_' and '-'. Part of what identifies the finding, with the category and the anchors, so the same problem must always get the same kind and different problems different kinds. Compared in lowercase, anything but letters and digits as '_'",
             "example": "DUPLICATE_INVOICE",
             "maxLength": 60,
             "minLength": 1,
@@ -11071,7 +11084,7 @@
             "type": "array"
           },
           "reconsiderReason": {
-            "description": "Why a finding that was closed before should be raised again. Without it, a finding that exists only as archived or resolved anomalies is not written again: the latest closed anomaly is returned with previouslyClosed true. With it, a new anomaly is written and the reason is added to it as a comment; at most 1000 characters",
+            "description": "Why a finding that was closed before should be raised again. Without it, a finding that exists only as archived or resolved anomalies, with the same category, kind and anchors, is not written again: the latest closed anomaly is returned with previouslyClosed true. With it, a new anomaly is written and the reason is added to it as a comment; at most 1000 characters",
             "maxLength": 1000,
             "minLength": 0,
             "type": "string"
@@ -11291,6 +11304,70 @@
             "description": "The fact itself, e.g. \"12 500,00\"; at most 500 characters",
             "maxLength": 500,
             "minLength": 1,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "AssistantRelatedFinding": {
+        "description": "Other findings of the Assistant's, open or closed, on the same postings or voucher, or, when the finding has neither, on the same account, customer or supplier; at most 10, newest first, the returned anomaly left out. Information only: they never stop a write. Empty on edits and assessments",
+        "properties": {
+          "category": {
+            "description": "The check type the Assistant filed it under; null when it filed it under none",
+            "enum": [
+              "UNKNOWN",
+              "POSTING_AMOUNT",
+              "VAT_NUMBER",
+              "CUSTOMER_ID",
+              "VENDOR_ID",
+              "ACCOUNT_VENDOR_AGGREGATE_AMOUNT",
+              "DUPLICATE_POSTINGS",
+              "OLD_DATE",
+              "NEW_SIGN_ON_ACCOUNT",
+              "CUSTOMER_VAT_NUMBER",
+              "VENDOR_VAT_NUMBER",
+              "NEW_ACTIVITY_ON_ACCOUNT",
+              "ACCOUNT_VENDOR_PROJECT",
+              "VENDOR_ORG_NUMBER_MISMATCH",
+              "FLAGGED_ACCOUNT",
+              "LOAN_PAYMENT_SPLIT",
+              "OTHER"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "closedReason": {
+            "description": "When it is closed: the text of the latest comment on it, usually why it was closed; null otherwise or when it has none",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The aggregate anomaly id, as in AssistantAnomaly.id",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "The kind the Assistant gave it; null when unknown",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "Open ones read as UNRESOLVED and archived ones as ARCHIVED, as in the list",
+            "enum": [
+              "UNRESOLVED",
+              "UNDER_REVIEW",
+              "RESOLVED",
+              "ARCHIVED",
+              "AUTO_ARCHIVED",
+              "REOPENED"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "title": {
+            "readOnly": true,
             "type": "string"
           }
         },
@@ -21237,6 +21314,10 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "canFavorite": {
+            "readOnly": true,
+            "type": "boolean"
+          },
           "companyId": {
             "format": "int64",
             "readOnly": true,
@@ -21250,6 +21331,10 @@
             "format": "int64",
             "readOnly": true,
             "type": "integer"
+          },
+          "isFavorite": {
+            "readOnly": true,
+            "type": "boolean"
           },
           "isSuspended": {
             "readOnly": true,
@@ -22365,194 +22450,6 @@
             "type": "integer"
           }
         },
-        "type": "object"
-      },
-      "ConsolidatedAccountSum": {
-        "properties": {
-          "accountId": {
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "accountName": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "accountNumber": {
-            "format": "int32",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "balanceChange": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "balanceCurrency": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "balanceCurrencyChange": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "balanceCurrencyIn": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "balanceCurrencyOut": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "balanceIn": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "balanceOut": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "customerCategory1Id": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "customerCategory2Id": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "customerCategory3Id": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "customerId": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "departmentId": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "displayCurrency": {
-            "description": "The chosen display currency, the balances is recalculated to this currency. If null, no display currency is chosen",
-            "readOnly": true,
-            "type": "string"
-          },
-          "displayCurrencyRate": {
-            "description": "The exchange rate the balances are converted with.",
-            "readOnly": true,
-            "type": "number"
-          },
-          "displayCurrencyRateDate": {
-            "description": "The actual date of the exchange rate: the last day of the period, or the date of the latest rate before it when there is no rate on that day.",
-            "readOnly": true,
-            "type": "string"
-          },
-          "employeeId": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "freeDimension1Id": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "freeDimension2Id": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "freeDimension3Id": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "noOfCurrencies": {
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "noOfQuantity1Units": {
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "noOfQuantity2Units": {
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "productId": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "projectCategoryId": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "projectId": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "quantity1BalanceChange": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "quantity1BalanceIn": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "quantity1BalanceOut": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "quantity1ProductUnit": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "quantity2BalanceChange": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "quantity2BalanceIn": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "quantity2BalanceOut": {
-            "readOnly": true,
-            "type": "number"
-          },
-          "quantity2ProductUnit": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "vendorId": {
-            "description": "Set when the sums are grouped by this dimension and the postings have a value.",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          }
-        },
-        "readOnly": true,
         "type": "object"
       },
       "ConsolidationCompany": {
@@ -35332,6 +35229,7 @@
       "GeneralLedgerAccount": {
         "properties": {
           "accountId": {
+            "description": "0 in a consolidated general ledger, where the account is identified by its number, and not the id.",
             "format": "int64",
             "readOnly": true,
             "type": "integer"
@@ -35822,6 +35720,17 @@
             },
             "readOnly": true,
             "type": "array"
+          },
+          "companyId": {
+            "description": "The group member the posting belongs to. Only set in a consolidated general ledger.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "companyName": {
+            "description": "The name of the group member the posting belongs to. Only set in a consolidated general ledger.",
+            "readOnly": true,
+            "type": "string"
           },
           "currency": {
             "readOnly": true,
@@ -50066,6 +49975,7 @@
               "TaskFoxMetis",
               "TaskFoxMetisEmbedding",
               "TaskFoxMetisPrecedents",
+              "TaskFoxMetisPromptCache",
               "TaskFoxAutoSendOnFlow",
               "TaskFoxTestDataDownload",
               "TaskFoxOldPageAttestantEdit",
@@ -50192,6 +50102,7 @@
               "ProjectOrderLineApiOrderLinePrefetch",
               "InvoiceApiOrderLinePrefetch",
               "InvoiceApiPostingAccountCloseGroupPrefetch",
+              "CloseGroupPostingsBatchUpdate",
               "InvoiceApiSumRemitsPrefetch",
               "SupplierInvoiceApiOrderLinePrefetch",
               "ProjectInvoicingDeferCustomerHydration",
@@ -50250,6 +50161,7 @@
               "TripletexTransactionUsagePerMonth",
               "AssistantInvoiceExplanationButton",
               "AssistantUserLicenseHelp",
+              "AdvanceInvoicingUserLicenseReviewBanner",
               "EmployeeCardUserLicenseCostAfterPage",
               "EmployeeListBatchReads",
               "ApiDeferOrderLinePreliminaryInvoice",
@@ -54798,39 +54710,6 @@
           "values": {
             "items": {
               "$ref": "#/components/schemas/CompanyStandardTime"
-            },
-            "readOnly": true,
-            "type": "array"
-          },
-          "versionDigest": {
-            "description": "Used to know if the paginated list has changed.",
-            "readOnly": true,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "ListResponseConsolidatedAccountSum": {
-        "properties": {
-          "count": {
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "from": {
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "fullResultSize": {
-            "description": "Indicates whether there are more values available. Note: The value is not exact",
-            "format": "int64",
-            "readOnly": true,
-            "type": "integer"
-          },
-          "values": {
-            "items": {
-              "$ref": "#/components/schemas/ConsolidatedAccountSum"
             },
             "readOnly": true,
             "type": "array"
@@ -69266,10 +69145,230 @@
             "readOnly": true,
             "type": "string"
           },
+          "readOnly": {
+            "readOnly": true,
+            "type": "boolean"
+          },
           "userId": {
             "format": "int64",
             "readOnly": true,
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "McpInvoiceRefundPaymentAccount": {
+        "description": "Bank accounts the refund can be paid from.",
+        "properties": {
+          "accountNumber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "currencyCode": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "isDefault": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "paymentIntegration": {
+            "description": "AUTOPAY, ZTL or FOLIO.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "paymentTypeId": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "McpInvoiceRefundPendingRefund": {
+        "description": "Refunds or other outgoing payments registered on the invoice and not yet paid by the bank.",
+        "properties": {
+          "accountNumber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "amount": {
+            "readOnly": true,
+            "type": "number"
+          },
+          "message": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "paymentDate": {
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "paymentIntegration": {
+            "description": "AUTOPAY, ZTL or FOLIO.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "status": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "McpInvoiceRefundPreview": {
+        "properties": {
+          "currencyCode": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "customerAccountNumbers": {
+            "description": "Accounts registered on the customer.",
+            "items": {
+              "description": "Accounts registered on the customer.",
+              "readOnly": true,
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "customerId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "customerName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "defaultMessage": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "invoiceId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "invoiceNumber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "overpaidAmount": {
+            "description": "What the customer has paid beyond the invoice, net of refunds already registered. Zero when nothing is overpaid.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "paymentAccounts": {
+            "description": "Bank accounts the refund can be paid from.",
+            "items": {
+              "$ref": "#/components/schemas/McpInvoiceRefundPaymentAccount"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "pendingRefunds": {
+            "description": "Refunds or other outgoing payments registered on the invoice and not yet paid by the bank.",
+            "items": {
+              "$ref": "#/components/schemas/McpInvoiceRefundPendingRefund"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "refusalCode": {
+            "description": "FOREIGN_CURRENCY, REFUND_PENDING, NOTHING_OVERPAID, NO_BANK_INTEGRATION, NO_PAYMENT_ACCOUNT or NO_INVOICE_RIGHTS; null when a refund can be registered.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "refusalReason": {
+            "description": "Why a refund cannot be registered now; null when it can.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "suggestedAccountNumber": {
+            "description": "The receiving account the refund dialog would pre-fill (last account paid to, or the customer card). A suggestion only.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "McpInvoiceRefundRequest": {
+        "properties": {
+          "accountNumber": {
+            "description": "Receiving account (BBAN or IBAN), as confirmed with the customer.",
+            "maxLength": 34,
+            "minLength": 0,
+            "type": "string"
+          },
+          "amount": {
+            "description": "Amount to refund in the invoice currency. Positive, at most the overpaid amount.",
+            "type": "number"
+          },
+          "invoiceId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "description": "Message to the receiver. Defaults to the dialog's default message.",
+            "maxLength": 25,
+            "minLength": 0,
+            "type": "string"
+          },
+          "paymentIntegration": {
+            "description": "AUTOPAY, ZTL or FOLIO, from the preview. Required with paymentTypeId.",
+            "type": "string"
+          },
+          "paymentTypeId": {
+            "description": "Bank account to pay from (paymentTypeId from the preview). Defaults to the preview's default account. Requires paymentIntegration.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "McpInvoiceRefundResult": {
+        "properties": {
+          "accountNumber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "amount": {
+            "readOnly": true,
+            "type": "number"
+          },
+          "currencyCode": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "invoiceId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "invoiceNumber": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "message": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "paymentAccountName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "paymentIntegration": {
+            "description": "AUTOPAY, ZTL or FOLIO.",
+            "readOnly": true,
+            "type": "string"
           }
         },
         "type": "object"
@@ -73111,6 +73210,161 @@
               "OTHER"
             ],
             "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationSettingsResult": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationSettingsResultChannel"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "errorMessage": {
+            "type": "string"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationSettingsResultSetting"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "settingsUrl": {
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "NotificationSettingsResultChannel": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "NotificationSettingsResultSetting": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channelEnabled": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "NotificationSettingsUpdate": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationSettingsUpdateChannelChange"
+            },
+            "maxItems": 3,
+            "minItems": 0,
+            "type": "array"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationSettingsUpdateSettingChange"
+            },
+            "maxItems": 500,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationSettingsUpdateChannelChange": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationSettingsUpdateResult": {
+        "properties": {
+          "changed": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationSettingsUpdateResultRefusal"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/NotificationSettingsResult"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationSettingsUpdateResultRefusal": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "controlledBy": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "NotificationSettingsUpdateSettingChange": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "type": {
             "type": "string"
           }
         },
@@ -76978,17 +77232,58 @@
             "readOnly": true,
             "type": "object"
           },
+          "templates": {
+            "description": "The templates made for company tokens, each with the roles above it holds.",
+            "items": {
+              "$ref": "#/components/schemas/PartnerIntegrationRoleTemplate"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
           "texts": {
             "additionalProperties": {
-              "description": "Every text key the roles and categories refer to, resolved in the caller's language.",
+              "description": "Every text key the roles, categories and templates refer to, resolved in the caller's language.",
               "readOnly": true,
               "type": "string"
             },
-            "description": "Every text key the roles and categories refer to, resolved in the caller's language.",
+            "description": "Every text key the roles, categories and templates refer to, resolved in the caller's language.",
             "readOnly": true,
             "type": "object"
           }
         },
+        "type": "object"
+      },
+      "PartnerIntegrationRoleTemplate": {
+        "description": "A standard template made for company tokens.",
+        "properties": {
+          "description": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "name": {
+            "description": "A text key",
+            "readOnly": true,
+            "type": "string"
+          },
+          "parentId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleMetadata"
+            },
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "readOnly": true,
         "type": "object"
       },
       "Passenger": {
@@ -98843,6 +99138,22 @@
         },
         "type": "object"
       },
+      "ResponseWrapperMcpInvoiceRefundPreview": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/McpInvoiceRefundPreview"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperMcpInvoiceRefundResult": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/McpInvoiceRefundResult"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperMcpMonthOverview": {
         "properties": {
           "value": {
@@ -99071,6 +99382,22 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/Notification"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperNotificationSettingsResult": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/NotificationSettingsResult"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperNotificationSettingsUpdateResult": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/NotificationSettingsUpdateResult"
           }
         },
         "type": "object"
@@ -116807,7 +117134,8 @@
             "type": "number"
           },
           "cost": {
-            "description": "Cost of the employment based on hourly cost.",
+            "description": "Cost of the employment based on hourly cost, or null when the login employee may not see the employee's hourly cost rates.",
+            "nullable": true,
             "readOnly": true,
             "type": "number"
           },
@@ -116836,12 +117164,13 @@
             "type": "number"
           },
           "margin": {
-            "description": "Revenue minus cost",
+            "description": "Revenue minus cost, or null when cost is null.",
+            "nullable": true,
             "readOnly": true,
             "type": "number"
           },
           "marginPercent": {
-            "description": "Margin as a percentage of revenue, or null when revenue is zero (the ratio is undefined). Mirrors the '-' rendering the frontend already uses for averageHourlyRate on the same rows.",
+            "description": "Margin as a percentage of revenue, or null when revenue is zero (the ratio is undefined) or margin is null. Mirrors the '-' rendering the frontend already uses for averageHourlyRate on the same rows.",
             "nullable": true,
             "readOnly": true,
             "type": "number"
@@ -116889,7 +117218,8 @@
             "type": "number"
           },
           "cost": {
-            "description": "Cost of the employment based on hourly cost.",
+            "description": "Cost of the employment based on hourly cost, or null when the login employee may not see the employee's hourly cost rates.",
+            "nullable": true,
             "readOnly": true,
             "type": "number"
           },
@@ -116909,12 +117239,13 @@
             "type": "number"
           },
           "margin": {
-            "description": "Revenue minus cost",
+            "description": "Revenue minus cost, or null when cost is null.",
+            "nullable": true,
             "readOnly": true,
             "type": "number"
           },
           "marginPercent": {
-            "description": "Margin as a percentage of revenue, or null when revenue is zero (the ratio is undefined).",
+            "description": "Margin as a percentage of revenue, or null when revenue is zero (the ratio is undefined) or margin is null.",
             "nullable": true,
             "readOnly": true,
             "type": "number"
@@ -127402,6 +127733,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "employeeName": {
+            "description": "For a credit check, the name of the user in the account who ran it, or the accounting office's name when an accountant ran it from their own login; null for every other type, and when that user has since been deleted",
+            "readOnly": true,
+            "type": "string"
+          },
+          "organizationNumber": {
+            "description": "For a credit check, the organization number that was checked; null for every other type",
+            "readOnly": true,
+            "type": "string"
+          },
           "voucherId": {
             "description": "The voucher in the account the transaction is the document of, for electronic vouchers and received EHF; null for every other type and when no voucher was made",
             "format": "int32",
@@ -128413,6 +128754,14 @@
             "readOnly": true,
             "type": "integer"
           },
+          "freeUsers": {
+            "description": "The compared employees with login or reginfo access who are free users. A free user (an auditor, a user with only the company representative role, or one made free otherwise; see reason) is not billed: they get no category 1, 2, 3 or Logistics license from their access, so not holding one is intended. One they still hold is also a NOT_GIVEN mismatch. A Sticos Faghjelp license follows its own setting and is not compared. Empty when the account is not on advance invoicing, as nothing is compared then",
+            "items": {
+              "$ref": "#/components/schemas/UserLicenseFreeUser"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
           "mismatches": {
             "description": "Empty when every compared employee's licenses match their access",
             "items": {
@@ -128801,6 +129150,45 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "UserLicenseFreeUser": {
+        "description": "An employee with login or reginfo access who is a free user: an auditor, a user with only the company representative role, or one made free otherwise, such as a bankruptcy trustee or by Tripletex support. Not billed, and given no category 1, 2, 3 or Logistics license by their access",
+        "properties": {
+          "employeeId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "employeeName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "entitlementPath": {
+            "description": "Where to change the employee's access. Only in the company's own context",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why they are a free user. AUDITOR: created as an auditor, stays free. COMPANY_REPRESENTATIVE_ONLY: has only the company representative role, and becomes a paying user when given more roles. OTHER: for example a bankruptcy trustee, or set by Tripletex support",
+            "enum": [
+              "AUDITOR",
+              "COMPANY_REPRESENTATIVE_ONLY",
+              "OTHER"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "userType": {
+            "enum": [
+              "EMPLOYEE",
+              "CONTACT"
+            ],
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
         "type": "object"
       },
       "UserLicenseMigrationComparisonDTO": {
@@ -157296,9 +157684,88 @@
         ]
       }
     },
+    "/oauth/authorize": {
+      "get": {
+        "description": "Asks the user to log in and grant the client access, then redirects to redirect_uri with an authorization code.",
+        "operationId": "OauthAuthorize_authorize",
+        "parameters": [
+          {
+            "description": "Must be code.",
+            "in": "query",
+            "name": "response_type",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The client ID.",
+            "in": "query",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Must match the client's registered redirect URI. Defaults to it when omitted.",
+            "in": "query",
+            "name": "redirect_uri",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "An opaque value returned unchanged with the authorization code, used to prevent cross-site request forgery.",
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The PKCE code challenge (RFC 7636): the unpadded base64url-encoded SHA-256 hash of the code verifier.",
+            "in": "query",
+            "name": "code_challenge",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Must be S256.",
+            "in": "query",
+            "name": "code_challenge_method",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "307": {
+            "description": "Redirect to the login and consent page",
+            "headers": {
+              "Location": {
+                "description": "The login and consent page",
+                "schema": {
+                  "type": "string"
+                },
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "summary": "Request authorization.",
+        "tags": [
+          "oauth"
+        ]
+      }
+    },
     "/oauth/token": {
       "post": {
-        "description": "Exchanges an authorization code or a refresh token for an access token, as specified in RFC 6749. Authenticate the client with HTTP Basic using the client ID and client secret, or with client_id and client_secret in the request body.",
+        "description": "Exchanges an authorization code or a refresh token for an access token. Authenticate the client with HTTP Basic using the client ID and client secret, or with client_id and client_secret in the request body.",
         "operationId": "OauthToken_token",
         "requestBody": {
           "content": {
@@ -157371,7 +157838,7 @@
             "description": "Client authentication failed"
           }
         },
-        "summary": "Get an access token (OAuth 2.0 token endpoint).",
+        "summary": "Get an access token.",
         "tags": [
           "oauth"
         ]
