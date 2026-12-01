@@ -1201,7 +1201,7 @@ def _describe_param(info: dict) -> dict:
 
 def _describe_command(info: dict) -> dict:
     # \b is Click's "don't rewrap" marker, meaningless outside the terminal.
-    help_text = "\n".join(line for line in (info.get("help") or "").splitlines() if line != "\b")
+    help_text = "\n".join(line for line in (info.get("help") or "").splitlines() if line.strip() != "\b")
     out = {"name": info["name"], "help": help_text.strip()}
     params = [_describe_param(p) for p in info["params"] if p["name"] != "help" and not p.get("hidden")]
     if params:
