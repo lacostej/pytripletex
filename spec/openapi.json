@@ -3253,7 +3253,7 @@
         "type": "object"
       },
       "AccountingOfficeClientInvoiceReceiver": {
-        "description": "Every client and auditor client of the office, those whose access has ended included, sorted by name.",
+        "description": "Every client and auditor client of the office, those whose access has ended included, then every other account that is not deleted and is invoiced to the office (connected false). Each group sorted by name.",
         "properties": {
           "accessActive": {
             "description": "False when the office's access to the client has ended or has not started yet.",
@@ -3266,7 +3266,7 @@
             "type": "string"
           },
           "accessStartDate": {
-            "description": "The first day of the office's access to the client.",
+            "description": "The first day of the office's access to the client. Null when not connected.",
             "readOnly": true,
             "type": "string"
           },
@@ -3276,7 +3276,7 @@
             "type": "string"
           },
           "accountState": {
-            "description": "ACTIVE, or PARTIALLY_DELETED or DELETED when the client's Tripletex account has been deleted: a deleted account is not invoiced whatever invoicedTo says. Null when the client has no Tripletex customer card.",
+            "description": "ACTIVE, or PARTIALLY_DELETED or DELETED when the client's Tripletex account has been deleted: a deleted account is not invoiced whatever invoicedTo says. ACTIVE only means not deleted: an account whose accountEndDate has passed has ended, and is still ACTIVE until it is deleted. Null when the client has no Tripletex customer card.",
             "enum": [
               "ACTIVE",
               "PARTIALLY_DELETED",
@@ -3290,6 +3290,11 @@
             "format": "int64",
             "readOnly": true,
             "type": "integer"
+          },
+          "connected": {
+            "description": "True when the office has an accounting or auditor relation to the client, ended or not. False for an account that is invoiced to the office although the office has no such relation; then relation and the access fields are null and accessActive is false.",
+            "readOnly": true,
+            "type": "boolean"
           },
           "customerId": {
             "description": "The client's Tripletex customer id, or null when the client has no Tripletex customer card.",
@@ -3335,7 +3340,7 @@
             "type": "string"
           },
           "relation": {
-            "description": "ACCOUNTANT for an accounting client, AUDITOR for an auditor client.",
+            "description": "ACCOUNTANT for an accounting client, AUDITOR for an auditor client. Null when not connected.",
             "enum": [
               "ACCOUNTANT",
               "AUDITOR"
@@ -3350,7 +3355,7 @@
       "AccountingOfficeClientInvoiceReceivers": {
         "properties": {
           "clients": {
-            "description": "Every client and auditor client of the office, those whose access has ended included, sorted by name.",
+            "description": "Every client and auditor client of the office, those whose access has ended included, then every other account that is not deleted and is invoiced to the office (connected false). Each group sorted by name.",
             "items": {
               "$ref": "#/components/schemas/AccountingOfficeClientInvoiceReceiver"
             },
@@ -3369,25 +3374,31 @@
             "type": "string"
           },
           "invoicedToAccountingOffice": {
-            "description": "How many client companies Tripletex invoices to the accounting office, deleted accounts included.",
+            "description": "How many connected client companies Tripletex invoices to the accounting office, deleted accounts included.",
             "format": "int32",
             "readOnly": true,
             "type": "integer"
           },
           "invoicedToOther": {
-            "description": "How many client companies Tripletex invoices to some other customer, deleted accounts included.",
+            "description": "How many connected client companies Tripletex invoices to some other customer, deleted accounts included.",
             "format": "int32",
             "readOnly": true,
             "type": "integer"
           },
           "invoicedToSelf": {
-            "description": "How many client companies pay for themselves, deleted accounts included.",
+            "description": "How many connected client companies pay for themselves, deleted accounts included.",
             "format": "int32",
             "readOnly": true,
             "type": "integer"
           },
           "noTripletexAccount": {
-            "description": "How many client companies have no Tripletex customer card, so nobody is invoiced for them.",
+            "description": "How many connected client companies have no Tripletex customer card, so nobody is invoiced for them.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "notConnectedInvoicedToAccountingOffice": {
+            "description": "How many accounts that are not deleted, ended ones included, are invoiced to the accounting office although it has no client relation to them.",
             "format": "int32",
             "readOnly": true,
             "type": "integer"
@@ -3874,7 +3885,6 @@
             "type": "boolean"
           },
           "isDisabled": {
-            "readOnly": true,
             "type": "boolean"
           },
           "isGeneral": {
@@ -7541,6 +7551,44 @@
         "readOnly": true,
         "type": "object"
       },
+      "AmiliOnboardingComplete": {
+        "properties": {
+          "result": {
+            "description": "ACTIVATED when the company is connected to Amili. IN_PROGRESS when the user has not finished at Amili, and ABORTED when Amili archived the onboarding; starting again resumes or replaces it.",
+            "enum": [
+              "ACTIVATED",
+              "IN_PROGRESS",
+              "ABORTED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AmiliOnboardingStart": {
+        "properties": {
+          "excludedCustomerIds": {
+            "description": "Customers kept out of all follow-up, reminders included. Ids that are not the company's customers are ignored.",
+            "items": {
+              "description": "Customers kept out of all follow-up, reminders included. Ids that are not the company's customers are ignored.",
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 0,
+            "type": "array"
+          },
+          "isAutomaticFollowUp": {
+            "description": "Overdue invoices are sent to Amili automatically instead of one by one.",
+            "type": "boolean"
+          },
+          "isSendReminderFirst": {
+            "description": "Amili sends a payment reminder before the notice of debt collection.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "AmiliSettings": {
         "description": "Null unless Amili is the embedded debt collector and the company has Amili settings",
         "properties": {
@@ -7859,6 +7907,12 @@
           },
           "pendingProposalClientCount": {
             "description": "Number of proposed clients the office can activate now (still its clients, not readonly, not already subscribed), waiting for the office to accept or decline. 0 outside an accounting office.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "unreadReleaseNoteCount": {
+            "description": "Number of anomaly detection release notes the session user has not seen yet. 0 for a session without a user.",
             "format": "int32",
             "readOnly": true,
             "type": "integer"
@@ -9499,6 +9553,120 @@
           }
         },
         "readOnly": true,
+        "type": "object"
+      },
+      "AnomalyReleaseNote": {
+        "properties": {
+          "body": {
+            "description": "The text in the session language",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "releaseDate": {
+            "description": "The date shown on the note. Lists are ordered by it; a future date does not hide the note.",
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "title": {
+            "description": "The title in the session language",
+            "readOnly": true,
+            "type": "string"
+          },
+          "unread": {
+            "description": "True when the note was published after the session user last opened the release notes",
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "AnomalyReleaseNoteAdmin": {
+        "properties": {
+          "authorEmail": {
+            "description": "The author's email when the note was published, kept when the note is edited",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bodyEN": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "bodyNO": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "releaseDate": {
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "titleEN": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "titleNO": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "AnomalyReleaseNoteSeen": {
+        "properties": {
+          "readCursor": {
+            "description": "The highest release note id the user was shown",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AnomalyReleaseNoteUpdate": {
+        "properties": {
+          "bodyEN": {
+            "description": "English text, trimmed",
+            "maxLength": 5000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "bodyNO": {
+            "description": "Norwegian text, trimmed",
+            "maxLength": 5000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "releaseDate": {
+            "description": "The date shown on the note and used to order the lists",
+            "format": "date",
+            "type": "string"
+          },
+          "titleEN": {
+            "description": "English title, trimmed",
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "titleNO": {
+            "description": "Norwegian title, trimmed",
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AnomalyRetrain": {
@@ -11502,7 +11670,8 @@
           "type": {
             "enum": [
               "SUPPLIER_INVOICE",
-              "TRAVELS_AND_EXPENSES"
+              "TRAVELS_AND_EXPENSES",
+              "SPEND_REQUEST"
             ],
             "type": "string"
           },
@@ -11566,7 +11735,8 @@
             "items": {
               "enum": [
                 "SUPPLIER_INVOICE",
-                "TRAVELS_AND_EXPENSES"
+                "TRAVELS_AND_EXPENSES",
+                "SPEND_REQUEST"
               ],
               "readOnly": true,
               "type": "string"
@@ -11777,7 +11947,8 @@
           "attestationType": {
             "enum": [
               "SUPPLIER_INVOICE",
-              "TRAVELS_AND_EXPENSES"
+              "TRAVELS_AND_EXPENSES",
+              "SPEND_REQUEST"
             ],
             "type": "string"
           },
@@ -11857,7 +12028,8 @@
           "type": {
             "enum": [
               "SUPPLIER_INVOICE",
-              "TRAVELS_AND_EXPENSES"
+              "TRAVELS_AND_EXPENSES",
+              "SPEND_REQUEST"
             ],
             "readOnly": true,
             "type": "string"
@@ -11897,7 +12069,8 @@
           "type": {
             "enum": [
               "SUPPLIER_INVOICE",
-              "TRAVELS_AND_EXPENSES"
+              "TRAVELS_AND_EXPENSES",
+              "SPEND_REQUEST"
             ],
             "type": "string"
           },
@@ -11943,7 +12116,8 @@
           "type": {
             "enum": [
               "SUPPLIER_INVOICE",
-              "TRAVELS_AND_EXPENSES"
+              "TRAVELS_AND_EXPENSES",
+              "SPEND_REQUEST"
             ],
             "type": "string"
           },
@@ -14232,6 +14406,11 @@
           },
           "mayCreateAdvancedVoucher": {
             "description": "Whether the user may create advanced vouchers: the role and the module, and not a read-only user, in a company that is not read-only or under maintenance. A read-only session keeps it. Direct posting with an advanced voucher in bank reconciliation needs it.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "mayCreateCustomerCard": {
+            "description": "Whether the user may create a new customer or supplier card.",
             "readOnly": true,
             "type": "boolean"
           },
@@ -18194,18 +18373,6 @@
         "readOnly": true,
         "type": "object"
       },
-      "ChatHistoryEntry": {
-        "description": "Optional: The chat history",
-        "properties": {
-          "message": {
-            "type": "string"
-          },
-          "role": {
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
       "ChatMessage": {
         "properties": {
           "changes": {
@@ -20092,7 +20259,8 @@
               "DIGITAL_SIGNING",
               "TRIPLETEX_MCP_BETA",
               "ANOMALY_DETECTION",
-              "ABSENCE"
+              "ABSENCE",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           }
@@ -20187,7 +20355,8 @@
               "DIGITAL_SIGNING",
               "TRIPLETEX_MCP_BETA",
               "ANOMALY_DETECTION",
-              "ABSENCE"
+              "ABSENCE",
+              "AMILI_DEBT_COLLECTION"
             ],
             "readOnly": true,
             "type": "string"
@@ -20484,7 +20653,8 @@
               "DIGITAL_SIGNING",
               "TRIPLETEX_MCP_BETA",
               "ANOMALY_DETECTION",
-              "ABSENCE"
+              "ABSENCE",
+              "AMILI_DEBT_COLLECTION"
             ],
             "readOnly": true,
             "type": "string"
@@ -20597,6 +20767,22 @@
             "format": "int64",
             "type": "integer"
           },
+          "paymentSource": {
+            "description": "[INTERNAL] With paymentTransactionId: the payment of the voucher the comment is about. Null for a comment on the whole voucher.",
+            "enum": [
+              "AutoPayTransaction",
+              "ZtlTransaction",
+              "FolioTransaction"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "paymentTransactionId": {
+            "description": "[INTERNAL] With paymentSource: the id of the payment the comment is about. 0 for a comment on the whole voucher.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
           "url": {
             "readOnly": true,
             "type": "string"
@@ -20619,6 +20805,21 @@
           "commentText": {
             "description": "The text of the comment to be created",
             "type": "string"
+          },
+          "paymentSource": {
+            "description": "[INTERNAL] With paymentTransactionId: the payment of the voucher the comment is about, as the payment overview lists it. Leave both out for a comment on the whole voucher.",
+            "enum": [
+              "AutoPayTransaction",
+              "ZtlTransaction",
+              "FolioTransaction"
+            ],
+            "type": "string"
+          },
+          "paymentTransactionId": {
+            "description": "[INTERNAL] With paymentSource: the id of the payment the comment is about.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "type": "object"
@@ -21213,7 +21414,7 @@
         "type": "object"
       },
       "CompanyBankAccountPresentation": {
-        "description": "List of bankAccount for this customer",
+        "description": "List of bankAccount for this supplier",
         "properties": {
           "bban": {
             "description": "Bban-number",
@@ -21499,6 +21700,15 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "nominalValueIncreasePremium": {
+            "$ref": "#/components/schemas/ShareholderRegisterData"
+          },
+          "nominalValueIncreaseShareCapital": {
+            "$ref": "#/components/schemas/ShareholderRegisterData"
+          },
+          "nominalValueIncreaseTransactionType": {
+            "$ref": "#/components/schemas/ShareholderRegisterData"
+          },
           "nominalValuePerRedeemedShare": {
             "$ref": "#/components/schemas/ShareholderRegisterData"
           },
@@ -21516,7 +21726,10 @@
             "description": "Why a transfer between a reserve and the share capital leaves a nominal value per share the shareholder register can't be submitted with. Null when there is no such problem.",
             "enum": [
               "NO_SHARES",
-              "NOT_POSITIVE"
+              "NOT_DIVISIBLE",
+              "NOT_POSITIVE",
+              "PREMIUM_NOT_DISTRIBUTED",
+              "TRANSFERRING_COMPANY_ISIN_AND_SHARE_CLASS"
             ],
             "readOnly": true,
             "type": "string"
@@ -21862,7 +22075,8 @@
               "24",
               "25",
               "26",
-              "27"
+              "27",
+              "28"
             ],
             "type": "string"
           },
@@ -22323,6 +22537,109 @@
         "readOnly": true,
         "type": "object"
       },
+      "CompanyUser": {
+        "properties": {
+          "access": {
+            "description": "FULL: login with every role except user administrator; READ: login with read-only access; NONE: no login",
+            "enum": [
+              "FULL",
+              "READ",
+              "NONE"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "administrator": {
+            "description": "Holds the user administrator role",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "email": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "firstName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The Employee ID",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "lastName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "lock": {
+            "description": "Why the access cannot be changed on this page; null when it can. AUDITOR: an auditor with login, who can only have read access; COMPANY_REPRESENTATIVE: a login with access to the company information only",
+            "enum": [
+              "OWN_USER",
+              "LAST_ADMINISTRATOR",
+              "ACCOUNTING_OFFICE",
+              "AUDITOR_OFFICE",
+              "AUDITOR",
+              "COMPANY_REPRESENTATIVE"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "type": {
+            "description": "USER: an employee; CONTACT: a contact (the people this page adds); ACCOUNTING_OFFICE: a person of the accounting office; AUDITOR_OFFICE: a person of the auditor office",
+            "enum": [
+              "USER",
+              "CONTACT",
+              "ACCOUNTING_OFFICE",
+              "AUDITOR_OFFICE"
+            ],
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "CompanyUserAccessChange": {
+        "properties": {
+          "access": {
+            "description": "FULL or READ gives login and replaces the roles with the choice's roles; NONE removes login and leaves the roles as they are",
+            "enum": [
+              "FULL",
+              "READ",
+              "NONE"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CompanyUserInput": {
+        "properties": {
+          "access": {
+            "description": "FULL or READ gives login; NONE adds a contact without login",
+            "enum": [
+              "FULL",
+              "READ",
+              "NONE"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "description": "Required; with login the invitation is sent here. Must not belong to another user of the company",
+            "type": "string"
+          },
+          "firstName": {
+            "description": "Required",
+            "type": "string"
+          },
+          "lastName": {
+            "description": "Required",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ConditionalDeferredGain": {
         "properties": {
           "compensationAmount": {
@@ -22502,7 +22819,7 @@
         "type": "object"
       },
       "Contact": {
-        "description": "If the contact is not an employee",
+        "description": "Customer in attention of person",
         "properties": {
           "changes": {
             "items": {
@@ -25470,7 +25787,7 @@
         "type": "object"
       },
       "CustomerCategory": {
-        "description": "Category 3 of this customer",
+        "description": "Category 3 of this supplier",
         "properties": {
           "changes": {
             "items": {
@@ -26113,6 +26430,15 @@
             "type": "boolean",
             "writeOnly": true
           },
+          "intent": {
+            "description": "CONNECT or CREATE, as the accounting office chose. CONNECT never creates an account, and gives the same answer whether or not the organisation number has one. CREATE is refused when the organisation number already has an account. Leave it empty to let the organisation number decide.",
+            "enum": [
+              "CONNECT",
+              "CREATE"
+            ],
+            "type": "string",
+            "writeOnly": true
+          },
           "invoiceReceiverCustomerId": {
             "description": "The id of the customer card for the invoice receiver company.",
             "format": "int64",
@@ -26417,7 +26743,7 @@
             "type": "string"
           },
           "text": {
-            "description": "The suggestion as shown to the user, in the user's language. Sent as is to the Assistant.",
+            "description": "The suggestion as shown to the user, in the user's language. It is a question to the user, so the web page sends the Assistant its own request per type.",
             "readOnly": true,
             "type": "string"
           },
@@ -26521,6 +26847,7 @@
             "enum": [
               "NONE",
               "FOLLOW_UP_STARTED",
+              "HAND_OVER_FAILED",
               "SOFT_REMINDER",
               "REMINDER",
               "NOTICE_OF_DEBT_COLLECTION",
@@ -27026,7 +27353,6 @@
         "type": "object"
       },
       "DeliveryAddress": {
-        "description": "Delivery address of this order. This can be a new or existing address\n(useful to know, especially if the delivery is to a private person: if 'deliveryAddress.name' is set, we ignore the state of 'customer.id')",
         "properties": {
           "addressAsString": {
             "readOnly": true,
@@ -27383,6 +27709,22 @@
         },
         "type": "object"
       },
+      "DeviceRegistrationResult": {
+        "properties": {
+          "companyId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "isSuccessful": {
+            "description": "False when the device could not be registered or unregistered in this company.",
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
       "DifferencesOverview": {
         "properties": {
           "permanentDifferencesAdditions": {
@@ -27722,21 +28064,6 @@
             "description": "Where to open that voucher (contextId included)",
             "readOnly": true,
             "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "DirectPostingHeldVoucher": {
-        "properties": {
-          "bankAccountName": {
-            "description": "The bank account the bank transaction was paid from; empty when not held",
-            "readOnly": true,
-            "type": "string"
-          },
-          "held": {
-            "description": "The voucher waits in bank reconciliation for its booking, which matches its payment to a bank transaction that is already paid",
-            "readOnly": true,
-            "type": "boolean"
           }
         },
         "type": "object"
@@ -28535,6 +28862,306 @@
           "version": {
             "format": "int32",
             "type": "integer"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "DocumentArchiveInternal": {
+        "properties": {
+          "currentFolderPath": {
+            "description": "Path of the currently browsed folder, from root to the folder itself.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentArchiveInternalFolderEntry"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "isOffer": {
+            "description": "Whether the archive context object is an offer. True for standalone offers and project offers; false for projects and orders. Null when archiveObjectType is not 6.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "isProject": {
+            "description": "Whether the archive context object has project tracking enabled. True for projects and project offers; false for standalone offers and orders. Null when archiveObjectType is not 6.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Documents and folders in the archive for this context.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentArchiveInternalItem"
+            },
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DocumentArchiveInternalFolderEntry": {
+        "description": "Path of the folder containing this item, from root to immediate parent.",
+        "properties": {
+          "id": {
+            "description": "Folder ID. 0 for the root folder.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Folder name.",
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "DocumentArchiveInternalItem": {
+        "properties": {
+          "addToInvoice": {
+            "description": "Invoice attachment mode for this document in the current project context.",
+            "enum": [
+              "NONE",
+              "NEXT",
+              "ALL"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "addToOffer": {
+            "description": "Offer attachment mode for this document in the current project context.",
+            "enum": [
+              "NONE",
+              "NEXT",
+              "ALL"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "addToOrder": {
+            "description": "Order attachment mode for this document in the current project context.",
+            "enum": [
+              "NONE",
+              "NEXT",
+              "ALL"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "archiveDate": {
+            "description": "The date the document was archived.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "connectedTo": {
+            "description": "Display names of objects this item is connected to (e.g. project, customer, employee).",
+            "items": {
+              "description": "Display names of objects this item is connected to (e.g. project, customer, employee).",
+              "readOnly": true,
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "createdLogDate": {
+            "description": "Timestamp this item was created/uploaded.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "createdLogEmployeeDisplayName": {
+            "description": "Display name of the employee who created/uploaded this item.",
+            "type": "string"
+          },
+          "createdLogEmployeeId": {
+            "description": "Employee ID of who created/uploaded this item.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "createdLogEmployeePictureId": {
+            "description": "Picture ID of the employee who created/uploaded this item.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "deleteLogDate": {
+            "description": "Timestamp this item was deleted.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "deleteLogEmployeeDisplayName": {
+            "description": "Display name of the employee who deleted this item.",
+            "type": "string"
+          },
+          "deleteLogEmployeeId": {
+            "description": "Employee ID of who deleted this item, 0 if not deleted.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "deleteLogEmployeePictureId": {
+            "description": "Picture ID of the employee who deleted this item.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "folderChildrenCount": {
+            "description": "Number of child folders in the current archive context. Always 0 for documents.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "folderId": {
+            "description": "ID of the folder containing this item.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "folderPath": {
+            "description": "Path of the folder containing this item, from root to immediate parent.",
+            "items": {
+              "$ref": "#/components/schemas/DocumentArchiveInternalFolderEntry"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "hasChildren": {
+            "description": "True if this folder has any child items in the current archive context. Always false for documents.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The ID of the item (document or folder).",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "isFolder": {
+            "description": "True if this item is a folder, false if it is a document.",
+            "type": "boolean"
+          },
+          "mimeType": {
+            "description": "MIME type of the document.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the item.",
+            "type": "string"
+          },
+          "notChangeableReason": {
+            "description": "Human-readable reason why the login employee may not edit, delete, move or send this document because another employee created it, or null if no such restriction applies. The employee's other permissions still apply.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "notDeletableReason": {
+            "description": "Human-readable reason why this item cannot be deleted, or null if deletion is not blocked by the document's state.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "notEditableReason": {
+            "description": "Human-readable reason why the login employee may not edit this item, or null if they may.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "size": {
+            "description": "Size of the document in bytes.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "updatedLogDate": {
+            "description": "Timestamp the item content was last updated.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "updatedLogEmployeeDisplayName": {
+            "description": "Display name of the employee who last updated the item content.",
+            "type": "string"
+          },
+          "updatedLogEmployeeId": {
+            "description": "Employee ID of who last updated the item content.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "updatedLogEmployeePictureId": {
+            "description": "Picture ID of the employee who last updated the item content.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DocumentArchiveInternalMatrikkelAddress": {
+        "properties": {
+          "displayName": {
+            "description": "Address display name with matrikkel information.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "Address ID.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "DocumentArchiveInternalSendingHistoryEntry": {
+        "properties": {
+          "actionLabel": {
+            "description": "Localized action label.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "address": {
+            "description": "Address display name. Present when type is boligmappa.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "invoiceId": {
+            "description": "Invoice ID. Present when type is invoice and the user may open the invoice.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "invoiceNumber": {
+            "description": "Invoice number. Present when type is invoice.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "matrikkel": {
+            "description": "Cadastral identifiers (knr, gnr, bnr, and optionally fnr/snr/lnr). Present when type is boligmappa.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "recipients": {
+            "description": "Comma-separated recipients. Present when type is offer or order.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "targetKey": {
+            "description": "EDok number of the property, or project code of the Boligmappa project. Present when type is boligmappa and the address has one.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "targetKeyLabel": {
+            "description": "Label of targetKey: EDok number for a property, or project code for a Boligmappa project. Present when type is boligmappa.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Timestamp of the action.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "type": {
+            "description": "Entry type: invoice, offer, order, or boligmappa.",
+            "readOnly": true,
+            "type": "string"
           }
         },
         "readOnly": true,
@@ -30143,6 +30770,11 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "isWageReceiver": {
+            "description": "True if salary can be paid to the employee: always for employees, and for contacts with payroll reporting.",
+            "readOnly": true,
+            "type": "boolean"
+          },
           "lastName": {
             "type": "string"
           },
@@ -30398,7 +31030,8 @@
               "OrphanedProxy",
               "Robot",
               "CompanyRobot",
-              "ExtraordinaryAccess"
+              "ExtraordinaryAccess",
+              "GroupUser"
             ],
             "type": "string"
           },
@@ -30637,7 +31270,7 @@
             "type": "string"
           },
           "systemAccessCostsMoney": {
-            "description": "False when the company is on the Smart main module, where turning a payslip-only user into a regular system user costs nothing extra",
+            "description": "False when the company's main module includes its users in the price (Smart, Start), where turning a payslip-only user into a regular system user costs nothing extra",
             "readOnly": true,
             "type": "boolean"
           }
@@ -31235,6 +31868,11 @@
           "lastName": {
             "type": "string"
           },
+          "loginEndDate": {
+            "description": "The last day the employee may log in. Login is refused from the day after. Null when there is no end date.",
+            "readOnly": true,
+            "type": "string"
+          },
           "nationalIdentityNumber": {
             "type": "string"
           },
@@ -31427,6 +32065,102 @@
               "format": "int32",
               "type": "integer"
             },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EmployeeRoleChange": {
+        "properties": {
+          "add": {
+            "description": "Role keys to grant, for example AUTH_INVOICING. Their missing dependencies are granted with them.",
+            "items": {
+              "description": "Role keys to grant, for example AUTH_INVOICING. Their missing dependencies are granted with them.",
+              "type": "string"
+            },
+            "maxItems": 300,
+            "minItems": 0,
+            "type": "array"
+          },
+          "remove": {
+            "description": "Role keys to revoke. Held roles that depend on them are revoked with them.",
+            "items": {
+              "description": "Role keys to revoke. Held roles that depend on them are revoked with them.",
+              "type": "string"
+            },
+            "maxItems": 300,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "EmployeeRoleChangeLine": {
+        "description": "Roles the change leaves as they are although they were asked for, or are needed and may not be changed by the logged-in user",
+        "properties": {
+          "displayName": {
+            "description": "The role's name, as the access page shows it",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the role is on its list. granted: REQUESTED, DEPENDENCY (needed by a requested role), IMPLIED (follows from the roles the employee ends up with), NEEDED_BY_HELD_ROLE (a role the employee already holds needs it; adding roles gives the held roles the dependencies they lack, as the access page does). revoked: REQUESTED, DEPENDS_ON_REVOKED (needs a revoked role), LACKS_DEPENDENCY (the employee held it without a role it needs, and removing roles drops such roles, as the access page does). unchanged: ALREADY_HELD, NOT_HELD, IMPLIED (kept, it follows from roles the employee keeps), NEEDS_HIGHER_AUTHORIZATION (only a BankID-verified or Tripletex system administrator may change it), NO_SYSTEM_ACCESS (the employee has no login, or payslip-only login), STANDARD_ACCESS (standard access does not cover it; extended access does), COMPANY_REPRESENTATIVE_ONLY (the employee is a company representative only), MISSING_MODULE (the company lacks a module it needs), DEPENDENCY_UNAVAILABLE (a role it needs is not available to the employee), NOT_AVAILABLE",
+            "enum": [
+              "REQUESTED",
+              "DEPENDENCY",
+              "IMPLIED",
+              "NEEDED_BY_HELD_ROLE",
+              "DEPENDS_ON_REVOKED",
+              "LACKS_DEPENDENCY",
+              "ALREADY_HELD",
+              "NOT_HELD",
+              "NEEDS_HIGHER_AUTHORIZATION",
+              "NO_SYSTEM_ACCESS",
+              "STANDARD_ACCESS",
+              "COMPANY_REPRESENTATIVE_ONLY",
+              "MISSING_MODULE",
+              "DEPENDENCY_UNAVAILABLE",
+              "NOT_AVAILABLE"
+            ],
+            "type": "string"
+          },
+          "roleKey": {
+            "description": "The role key, for example AUTH_INVOICING",
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "EmployeeRoleChangeResult": {
+        "description": "What a role change does, or did: every role it grants and revokes, and every requested role it leaves as it is, each with the reason.",
+        "properties": {
+          "becomesStandardAccess": {
+            "description": "The change makes the employee a standard access user (the lower price), because no role extended access is needed for is left",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "granted": {
+            "description": "Roles granted: those asked for, their dependencies and the roles they imply",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeRoleChangeLine"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "revoked": {
+            "description": "Roles revoked: those asked for and the held roles that depend on them",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeRoleChangeLine"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "unchanged": {
+            "description": "Roles the change leaves as they are although they were asked for, or are needed and may not be changed by the logged-in user",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeRoleChangeLine"
+            },
+            "readOnly": true,
             "type": "array"
           }
         },
@@ -32545,7 +33279,8 @@
               "REDUCE_SHARES_TRANSACTION_TYPE",
               "DIVIDEND_TRANSACTION_TYPE",
               "REPAYMENT_PAID_IN_CAPITAL_TRANSACTION_TYPE",
-              "FISSION_REDUCTION_NOMINAL_VALUE_TRANSACTION_TYPE"
+              "FISSION_REDUCTION_NOMINAL_VALUE_TRANSACTION_TYPE",
+              "NOMINAL_VALUE_INCREASE_TRANSACTION_TYPE"
             ],
             "readOnly": true,
             "type": "string"
@@ -32622,6 +33357,14 @@
             "readOnly": true,
             "type": "number"
           },
+          "calculatedNominalValueIncreasePremium": {
+            "readOnly": true,
+            "type": "number"
+          },
+          "calculatedNominalValueIncreaseShareCapital": {
+            "readOnly": true,
+            "type": "number"
+          },
           "calculatedNumberOfShares": {
             "readOnly": true,
             "type": "number"
@@ -32639,6 +33382,9 @@
             "type": "integer"
           },
           "keepShareholderLoan": {
+            "$ref": "#/components/schemas/ShareholderRegisterData"
+          },
+          "nominalValueIncreasePremium": {
             "$ref": "#/components/schemas/ShareholderRegisterData"
           },
           "numberOfShares": {
@@ -35163,38 +35909,6 @@
           },
           "yearEndReport": {
             "$ref": "#/components/schemas/YearEndReport"
-          }
-        },
-        "type": "object"
-      },
-      "GPTWrapperAPIRequest": {
-        "description": "GPTWrapperAPIRequest Data Transfer Object",
-        "properties": {
-          "chat_history": {
-            "items": {
-              "$ref": "#/components/schemas/ChatHistoryEntry"
-            },
-            "type": "array"
-          },
-          "gpt_model": {
-            "description": "Which gpt model to use, defaults to gpt-4o-mini",
-            "enum": [
-              "GPT4o",
-              "GPT4oMini"
-            ],
-            "type": "string"
-          },
-          "json_schema": {
-            "description": "Optional: The json schema",
-            "type": "string"
-          },
-          "question": {
-            "description": "The question to ask the LLM",
-            "type": "string"
-          },
-          "system_prompt": {
-            "description": "Optional: The system prompt to the LLM",
-            "type": "string"
           }
         },
         "type": "object"
@@ -38517,6 +39231,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "extraRoles": {
+            "readOnly": true,
+            "type": "string"
+          },
           "id": {
             "format": "int64",
             "readOnly": true,
@@ -38540,6 +39258,10 @@
             "type": "boolean"
           },
           "roles": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "templateIds": {
             "readOnly": true,
             "type": "string"
           }
@@ -38628,6 +39350,39 @@
           }
         },
         "readOnly": true,
+        "type": "object"
+      },
+      "GroupUser": {
+        "properties": {
+          "email": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "employeeId": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "name": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "GroupUserInput": {
+        "properties": {
+          "email": {
+            "description": "The user's login; the invite is sent here.",
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Grouping": {
@@ -40920,7 +41675,7 @@
             "type": "boolean"
           },
           "expensePostingMode": {
-            "description": "How the company's supplier invoices book expense postings: PER_ORDER_LINE, SIMPLIFIED (one cost line per VAT type, no order-line tabs, FOX-442) or PER_COST_LINE (FOX-662).",
+            "description": "How the company's supplier invoices book expense postings: PER_ORDER_LINE, SIMPLIFIED (cost lines grouped per VAT type and coding, no order-line tabs, FOX-442) or PER_COST_LINE (FOX-662).",
             "enum": [
               "PER_ORDER_LINE",
               "SIMPLIFIED",
@@ -41217,7 +41972,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "readOnly": true,
             "type": "string"
@@ -41278,7 +42034,7 @@
             "type": "string"
           },
           "useSimplifiedSupplierInvoice": {
-            "description": "Whether the supplier-invoice page uses the simplified Basis/Mikro layout: one cost line per VAT type, no order-line tabs, no count or unit price (FOX-442). The frontend applies it only to invoices in MIRRORED cost-line mode.",
+            "description": "Whether the supplier-invoice page uses the simplified Basis/Mikro layout: cost lines grouped per VAT type and coding, no order-line tabs, no count or unit price (FOX-442). The frontend applies it only to invoices in MIRRORED cost-line mode.",
             "readOnly": true,
             "type": "boolean"
           },
@@ -44883,7 +45639,8 @@
             "description": "Must be SUPPLIER_INVOICE. Travel reports are refused: an approved report would be put back into attestation, which :addApprover refuses too.",
             "enum": [
               "SUPPLIER_INVOICE",
-              "TRAVELS_AND_EXPENSES"
+              "TRAVELS_AND_EXPENSES",
+              "SPEND_REQUEST"
             ],
             "type": "string"
           }
@@ -48011,7 +48768,6 @@
         "type": "object"
       },
       "Invoice": {
-        "description": "Invoicing plans tied to the project",
         "properties": {
           "amount": {
             "description": "In the company’s currency, typically NOK.",
@@ -49417,6 +50173,7 @@
             "enum": [
               "NONE",
               "FOLLOW_UP_STARTED",
+              "HAND_OVER_FAILED",
               "SOFT_REMINDER",
               "REMINDER",
               "NOTICE_OF_DEBT_COLLECTION",
@@ -49780,6 +50537,13 @@
               "RESERVE_TO_SHARE_CAPITAL_INCREASE",
               "SHARE_CAPITAL_TO_RESERVE_PAID_IN_REDUCTION",
               "SHARE_CAPITAL_TO_RESERVE_BONUS_ISSUED_REDUCTION",
+              "NOMINAL_VALUE_INCREASE_SHARE_CAPITAL",
+              "NOMINAL_VALUE_INCREASE_PREMIUM",
+              "NOMINAL_VALUE_INCREASE_TRANSACTION_TYPE",
+              "NOMINAL_VALUE_INCREASE_TRANSFERRING_COMPANY_ORG_NO",
+              "NOMINAL_VALUE_INCREASE_TRANSFERRING_COMPANY_ISIN",
+              "NOMINAL_VALUE_INCREASE_TRANSFERRING_COMPANY_SHARE_CLASS",
+              "NOMINAL_VALUE_INCREASE_SHAREHOLDER_PREMIUM",
               "CONTACT_NAME",
               "CONTACT_ROLE",
               "CONTACT_EMAIL",
@@ -49853,6 +50617,7 @@
               "SilentAiInvoiceScanWithoutSmartScan",
               "AiInvoiceScanInsteadOfSmartScan",
               "AiInvoiceScanWithSupplierPrecedent",
+              "SmartScanAlongsideAiInvoiceScan",
               "AiExpenseScanBackfill",
               "AiExpenseScanLive",
               "GlobalCache",
@@ -49957,6 +50722,7 @@
               "AssistantNews",
               "DisablePSCacheForScatterGather",
               "TaskFoxLegacyVoucherApprovalRollout",
+              "TaskFoxNewCompanySupplierInvoiceFlows",
               "TaskFoxBuildDraftOnImports",
               "TaskFoxCreditNoteSignFlip",
               "TaskFoxInboxDraftBackfill",
@@ -50049,6 +50815,7 @@
               "CommissionOnExistingCustomers",
               "AutoPosting",
               "AutoPostingOutgoingInvoiceWithoutKid",
+              "AutoPostingSkipKidInvoicesOnPaymentFileAccounts",
               "AutoPostingIncomingInvoiceManuallyPaid",
               "AutoPostingBankFees",
               "AutoPostingIntermediateAccount",
@@ -50056,11 +50823,14 @@
               "AutoPostingTransferEntries",
               "AutoPostingBankFeesPostedAutomatically",
               "AutoPostingSharedAcceptLock",
+              "BankReconciliationSummary",
               "DirectPosting",
               "DirectPostingInboxAutomatedLines",
+              "DirectPostingSupplierInvoice",
               "Folio",
               "FolioResilience",
               "FolioWebhookSecret",
+              "FolioBankLineReconciled",
               "Sparebank1FactolinkExport",
               "Sparebank1FactolinkResilience",
               "AnomalyDetection",
@@ -50160,6 +50930,7 @@
               "AssistantActionIntents",
               "TripletexTransactionUsagePerMonth",
               "AssistantInvoiceExplanationButton",
+              "HideTripletexNextInvoicePreview",
               "AssistantUserLicenseHelp",
               "AdvanceInvoicingUserLicenseReviewBanner",
               "EmployeeCardUserLicenseCostAfterPage",
@@ -50187,6 +50958,7 @@
               "SalaryRunCompletionBatchQueries",
               "SalaryRunCompletionTwoPasses",
               "SalaryVoucherPostingsInsertedComplete",
+              "SalaryVoucherReversalBatchInsert",
               "SalaryUnionDeductionHistoryByWageCode",
               "ApiAccessAnnotationFilter",
               "AccountantClientAccessAuthorization",
@@ -50225,7 +50997,12 @@
               "SalaryListPaginationPageFill",
               "SalaryNewAttachmentOfEarningsLookup",
               "ExecuteRequestBodyLimit",
+              "ExecuteRequireLogin",
+              "CrossSiteRequestCheck",
+              "CrossSiteRequestLogOnly",
               "JsonRpcRequestBodyLimit",
+              "LegacyActionGetCheck",
+              "LegacyActionGetLogOnly",
               "PaymentAdministratorWithoutBankIdAtNordea",
               "ZtlDailyFetchEntriesFromOtherConsents",
               "VismaConnectTokenClaimLogging",
@@ -50247,37 +51024,19 @@
               "PaymentOverviewPageAccess",
               "ProjectDetailsSkipUnseenFields",
               "ProjectDetailsReadPrefetch",
-              "VoucherAuthSkipBankPostingPrefetchForAllVouchers",
               "AssistantSticosNativeAgent",
-              "ZtlOnboardingRefreshLink",
-              "ProxySessionEmployeeLookupRequestCache",
-              "VoucherAuthSkipCreateLogPrefetchForAllVouchers",
-              "PaymentListAttachmentVoucherPrefetch",
-              "VoucherApprovalListPopulateSkipsPrimed",
               "LandbruketsDataflytSoapTimeouts",
-              "ProxySessionRoleLookupRequestCache",
               "AutoPayIncomingRemittanceMismatchFallback",
               "SpaProxyBoundedClient",
+              "VismaConnectRequestTimeout",
               "AssistantSupportAgent",
-              "PaymentListReceiverCompanyPrefetch",
-              "ProjectStatusOrderChildrenPrefetch",
-              "ProjectStatusPeriodDatePopulates",
-              "InvoicedFeeMarkupInCompanyCurrency",
-              "CapacityPlannerPeriodSumPrefetch",
               "CapacityPlannerAvailabilityPrefetch",
-              "PaymentListWagePrivacyPrefetch",
-              "PaymentListWagePrivacyCandidatePrefetch",
-              "PaymentListTextSearchFilterFirst",
-              "PaymentListLegacyAcceptorLookupRequestCache",
-              "PaymentListPageBeforeMapping",
-              "VoucherAuthApprovalReadsPrefetch",
               "InboxVoucherRowPrefetch",
               "TaskFoxAttestationQueueLegacyInApprovalOnly",
               "TaskFoxAttestationOverviewPrefetch",
               "AttestationOverviewDeliveredUnion",
               "TaskFoxDraftLinesWagePrivacy",
               "AutoSuggest",
-              "PaymentListWebPaidTabPageBeforeMapping",
               "BankBalanceEstimationSharedLookups",
               "BankBalanceEstimationStoredPaymentDay",
               "LoginInaccessibleDeepLinkToStartPage",
@@ -50285,10 +51044,20 @@
               "TaskFoxAttestedTabFilterFirst",
               "EmployeeRoleRemovalLog",
               "BankReconciliationCreateMissingFromPage",
+              "AutoPayStatementWebhookReconcileUnderImportLock",
+              "AutoPayStatementWebhookProcessRedeliveredFile",
+              "AutoPayStatementWebhookAnswersOkOnReconciliationValidationError",
               "McpClientAccessRemoval",
+              "AnnualAccountsCreateByDateLock",
               "CompanyRoleTemplates",
               "NewEmployeeAccessPage",
-              "NewEmployeeAccessPageForTripletex"
+              "NewEmployeeAccessPageForTripletex",
+              "NewPartnerIntegrationFlowForTripletex",
+              "BankBalanceEstimationDashboardComputeOnly",
+              "AutoPayStatementWebhookReleaseConnectionsBeforeDownload",
+              "GlobalConcurrentRequestLimit",
+              "PaymentListAppPaidTabTextSearchPageBeforeMapping",
+              "AutoPayRequiredApproversRequestCache"
             ],
             "readOnly": true,
             "type": "string"
@@ -52466,6 +53235,72 @@
           "values": {
             "items": {
               "$ref": "#/components/schemas/AnomalyOverviewClient"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListResponseAnomalyReleaseNote": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyReleaseNote"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListResponseAnomalyReleaseNoteAdmin": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/AnomalyReleaseNoteAdmin"
             },
             "readOnly": true,
             "type": "array"
@@ -54722,6 +55557,39 @@
         },
         "type": "object"
       },
+      "ListResponseCompanyUser": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyUser"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ListResponseContact": {
         "properties": {
           "count": {
@@ -55580,6 +56448,39 @@
         },
         "type": "object"
       },
+      "ListResponseDeviceRegistrationResult": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceRegistrationResult"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ListResponseDirectPostingInboxVoucher": {
         "properties": {
           "count": {
@@ -55799,6 +56700,72 @@
           "values": {
             "items": {
               "$ref": "#/components/schemas/DocumentArchive"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListResponseDocumentArchiveInternalMatrikkelAddress": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentArchiveInternalMatrikkelAddress"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListResponseDocumentArchiveInternalSendingHistoryEntry": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentArchiveInternalSendingHistoryEntry"
             },
             "readOnly": true,
             "type": "array"
@@ -57680,6 +58647,39 @@
           "values": {
             "items": {
               "$ref": "#/components/schemas/GroupUnit"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListResponseGroupUser": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/GroupUser"
             },
             "readOnly": true,
             "type": "array"
@@ -60583,6 +61583,39 @@
         },
         "type": "object"
       },
+      "ListResponseProjectActivity": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectActivity"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ListResponseProjectBudgetProductRow": {
         "properties": {
           "count": {
@@ -62662,6 +63695,39 @@
         },
         "type": "object"
       },
+      "ListResponseRoleProxyCandidate": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/RoleProxyCandidate"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ListResponseRoleProxyEmployee": {
         "properties": {
           "count": {
@@ -63574,6 +64640,39 @@
           "values": {
             "items": {
               "$ref": "#/components/schemas/SisterCompany"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "versionDigest": {
+            "description": "Used to know if the paginated list has changed.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListResponseSpendRequest": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "fullResultSize": {
+            "description": "Indicates whether there are more values available. Note: The value is not exact",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/SpendRequest"
             },
             "readOnly": true,
             "type": "array"
@@ -68507,6 +69606,7 @@
             "enum": [
               "NONE",
               "FOLLOW_UP_STARTED",
+              "HAND_OVER_FAILED",
               "SOFT_REMINDER",
               "REMINDER",
               "NOTICE_OF_DEBT_COLLECTION",
@@ -68555,7 +69655,7 @@
             "$ref": "#/components/schemas/PaymentDetails"
           },
           "status": {
-            "description": "SENT_BY_TRIPLETEX: sent, not yet registered by Amili. RECEIVED_BY_AMILI, PAYMENT_REMINDER, NOTICE, COLLECTION, LEGAL, SURVEILLANCE: the stage at Amili. CLOSED: the case is finished.",
+            "description": "SENT_BY_TRIPLETEX: sent, not yet registered by Amili. RECEIVED_BY_AMILI, PAYMENT_REMINDER, NOTICE, COLLECTION, LEGAL, SURVEILLANCE: the stage at Amili. CLOSED: the case is finished. HAND_OVER_CANCELLED: Amili does not have the case and never will: the invoice can no longer be sent. HAND_OVER_FAILED: Amili does not have the case, and it is sent again once the company has fixed what stops it, such as the customer's address.",
             "enum": [
               "SENT_BY_TRIPLETEX",
               "RECEIVED_BY_AMILI",
@@ -68564,7 +69664,9 @@
               "COLLECTION",
               "LEGAL",
               "SURVEILLANCE",
-              "CLOSED"
+              "CLOSED",
+              "HAND_OVER_CANCELLED",
+              "HAND_OVER_FAILED"
             ],
             "readOnly": true,
             "type": "string"
@@ -68695,6 +69797,7 @@
             "enum": [
               "NONE",
               "FOLLOW_UP_STARTED",
+              "HAND_OVER_FAILED",
               "SOFT_REMINDER",
               "REMINDER",
               "NOTICE_OF_DEBT_COLLECTION",
@@ -68765,7 +69868,7 @@
             "type": "boolean"
           },
           "rejections": {
-            "description": "Why the invoice cannot be handed over to Amili now, checked the same way as a hand-over and assuming the claim is not disputed. Empty when nothing stops it. A rule about the claim itself (for example a credit note, or not enough days after the due date) is reported alone, as the first one that fails; rules about the customer's details are all reported. Empty once the invoice is at Amili; collectionCase then says where it is.",
+            "description": "Why the invoice cannot be handed over to Amili now, checked the same way as a hand-over and assuming the claim is not disputed. Empty when nothing stops it. A rule about the claim itself (for example a credit note, or not enough days after the due date) is reported alone, as the first one that fails; rules about the customer's details are all reported. Empty once the invoice is handed over; collectionCase then says where it is. For a hand-over with status HAND_OVER_FAILED, what stops it from being sent again.",
             "items": {
               "$ref": "#/components/schemas/McpDebtCollectionRejection"
             },
@@ -68912,7 +70015,7 @@
         "type": "object"
       },
       "McpDebtCollectionRejection": {
-        "description": "Why the invoice cannot be handed over to Amili now, checked the same way as a hand-over and assuming the claim is not disputed. Empty when nothing stops it. A rule about the claim itself (for example a credit note, or not enough days after the due date) is reported alone, as the first one that fails; rules about the customer's details are all reported. Empty once the invoice is at Amili; collectionCase then says where it is.",
+        "description": "Why the invoice cannot be handed over to Amili now, checked the same way as a hand-over and assuming the claim is not disputed. Empty when nothing stops it. A rule about the claim itself (for example a credit note, or not enough days after the due date) is reported alone, as the first one that fails; rules about the customer's details are all reported. Empty once the invoice is handed over; collectionCase then says where it is. For a hand-over with status HAND_OVER_FAILED, what stops it from being sent again.",
         "properties": {
           "code": {
             "enum": [
@@ -70260,7 +71363,12 @@
             "$ref": "#/components/schemas/MetisAnswerValue"
           },
           "reasoning": {
-            "description": "[INTERNAL] Metis's one-sentence reason for the line's coding.",
+            "description": "[INTERNAL] Metis's one-sentence reason for the line's coding, in Norwegian (bokmål).",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reasoningEnglish": {
+            "description": "[INTERNAL] The same reason in English; null when Metis gave none, as on older runs.",
             "readOnly": true,
             "type": "string"
           },
@@ -71816,6 +72924,11 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "canPreviewNextInvoiceWithAssistant": {
+            "description": "True when the invoice overview should offer to preview the next invoice with the Assistant: the kill switch HideTripletexNextInvoicePreview is killed, the login is not read-only, the user has My subscription access and the company has not opted out of the Assistant.",
+            "readOnly": true,
+            "type": "boolean"
+          },
           "canReopen": {
             "readOnly": true,
             "type": "boolean"
@@ -72163,7 +73276,8 @@
           "attestationType": {
             "enum": [
               "SUPPLIER_INVOICE",
-              "TRAVELS_AND_EXPENSES"
+              "TRAVELS_AND_EXPENSES",
+              "SPEND_REQUEST"
             ],
             "type": "string"
           },
@@ -73194,6 +74308,11 @@
               "ABSENCE_APPROVAL_UNDONE",
               "DEADLINE_REMINDER",
               "ABSENCE_QUOTA_TO_MANAGER",
+              "PARTNER_INTEGRATION_TO_REVIEW",
+              "PARTNER_INTEGRATION_REVIEW_RESULT",
+              "SPEND_REQUEST_APPROVED",
+              "SPEND_REQUEST_REJECTED",
+              "SPEND_REQUEST_FOR_APPROVAL",
               "BANK",
               "VOUCHER",
               "BUSINESS",
@@ -73492,6 +74611,69 @@
             "format": "int32",
             "readOnly": true,
             "type": "integer"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "OfficeClientInvoicing": {
+        "properties": {
+          "clients": {
+            "description": "The office's connected clients and every other account invoiced to the office, sorted by name.",
+            "items": {
+              "$ref": "#/components/schemas/OfficeClientInvoicingClient"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "connectedInvoicedToUs": {
+            "description": "Connected clients whose Tripletex subscription is invoiced to the office.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "connectedNotInvoicedToUs": {
+            "description": "Connected clients whose Tripletex subscription is not invoiced to the office.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "notConnectedInvoicedToUs": {
+            "description": "Accounts invoiced to the office that it has no accounting or auditor access to.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OfficeClientInvoicingClient": {
+        "description": "The office's connected clients and every other account invoiced to the office, sorted by name.",
+        "properties": {
+          "accountEnded": {
+            "description": "True when the account has ended or been deleted. Tripletex invoices no new periods for an ended account, but it keeps its invoice receiver until it is deleted, so an ended account can still be invoiced to the office.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "connected": {
+            "description": "True when the office has accounting or auditor access to the client today. False for an account that is invoiced to the office although the office has no such access.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "invoicedToUs": {
+            "description": "True when Tripletex invoices this client's subscription to the calling office. Only the office's own customer card counts; a card of another company with the same organization number does not.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The client's name.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "organizationNumber": {
+            "description": "The client's organization number.",
+            "readOnly": true,
+            "type": "string"
           }
         },
         "readOnly": true,
@@ -74876,6 +76058,64 @@
             "type": "number"
           },
           "total": {
+            "readOnly": true,
+            "type": "number"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "OverdueInvoicesPerCustomer": {
+        "description": "Customers with overdue invoices that have no reminder yet, the most outstanding first.",
+        "properties": {
+          "customerCount": {
+            "description": "How many customers have overdue invoices without a reminder in all.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "customers": {
+            "description": "At most as many customers as asked for.",
+            "items": {
+              "$ref": "#/components/schemas/OverdueInvoicesPerCustomerCustomer"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "widgetDisabled": {
+            "description": "True when the numbers were not computed.",
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "OverdueInvoicesPerCustomerCustomer": {
+        "description": "At most as many customers as asked for.",
+        "properties": {
+          "customerId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "customerName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "invoiceCount": {
+            "description": "Overdue invoices without a reminder.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "oldestDueDate": {
+            "description": "The earliest due date among those invoices.",
+            "format": "date",
+            "readOnly": true,
+            "type": "string"
+          },
+          "outstanding": {
+            "description": "Outstanding on those invoices, in the company's currency.",
             "readOnly": true,
             "type": "number"
           }
@@ -76714,6 +77954,11 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "reviewAndPublishingAvailable": {
+            "description": "Whether the integration can be submitted for review and published in this environment. False on api-test, where review and publishing happen in production.",
+            "readOnly": true,
+            "type": "boolean"
+          },
           "reviewLog": {
             "description": "Review history, oldest first. Approval tracks and reviewer identities are not exposed here, and a round's verdicts appear only once every track has decided. A withdrawn round's verdicts never appear.",
             "items": {
@@ -76955,6 +78200,8 @@
             "type": "array"
           },
           "description": {
+            "maxLength": 1024,
+            "minLength": 0,
             "type": "string"
           },
           "linkToInfo": {
@@ -76968,6 +78215,8 @@
           },
           "name": {
             "description": "Name of the integration. Rendered next to the owner company, never joined with it.",
+            "maxLength": 255,
+            "minLength": 0,
             "type": "string"
           },
           "redirectUrl": {
@@ -76983,10 +78232,126 @@
             "type": "array"
           },
           "shortDescription": {
+            "maxLength": 150,
+            "minLength": 0,
             "type": "string"
           }
         },
         "readOnly": true,
+        "type": "object"
+      },
+      "PartnerIntegrationListingCategory": {
+        "properties": {
+          "category": {
+            "enum": [
+              "OTHER",
+              "YEAR_END",
+              "BANK",
+              "STAFF",
+              "BOOKING_AND_CHECKOUT",
+              "CRM",
+              "DEBT_COLLECTION",
+              "ONLINE_STORE",
+              "HRM",
+              "REPORTING",
+              "TRAVEL_AND_EXPENSES",
+              "RECONCILLIATION",
+              "PAYMENT_SERVICES",
+              "CHECKOUT",
+              "FAG_SYSTEMER",
+              "APRILA_CASH_CREDIT",
+              "PROJECT",
+              "MILAGE",
+              "WAREHOUSE_LOGISTICS",
+              "TIMESHEET",
+              "BOARD_WORK"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "description": "The name the marketplace shows, in the caller's language.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PartnerIntegrationListingGuidelineRule": {
+        "properties": {
+          "fields": {
+            "description": "The PartnerIntegrationContent fields the rule applies to.",
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "id": {
+            "description": "Stable identifier, for referring to the rule.",
+            "enum": [
+              "LANGUAGE",
+              "SHORT_DESCRIPTION",
+              "DESCRIPTION",
+              "CATEGORIES",
+              "TONE",
+              "LEAVE_OUT"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "text": {
+            "description": "The rule, in the caller's language.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PartnerIntegrationListingGuidelines": {
+        "description": "The marketplace listing rules that partners, reviewers and the Tripletex Assistant follow, with the limits checked on submit.",
+        "properties": {
+          "categories": {
+            "description": "The categories a listing can choose from, with the names the marketplace shows.",
+            "items": {
+              "$ref": "#/components/schemas/PartnerIntegrationListingCategory"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "maxCategories": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "maxDescriptionLength": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "maxNameLength": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "maxShortDescriptionLength": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "minCategories": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PartnerIntegrationListingGuidelineRule"
+            },
+            "readOnly": true,
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "PartnerIntegrationOwner": {
@@ -77619,6 +78984,11 @@
             "readOnly": true,
             "type": "integer"
           },
+          "companyName": {
+            "description": "The name of the employee's company, such as an accounting office acting for the client. Only given when it is another company than the one viewed.",
+            "readOnly": true,
+            "type": "string"
+          },
           "displayName": {
             "readOnly": true,
             "type": "string"
@@ -77987,6 +79357,12 @@
           "currencyId": {
             "description": "Payment type's currency id",
             "format": "int32",
+            "type": "integer"
+          },
+          "employeeId": {
+            "description": "Employee the posting rule belongs to (employee-specific posting rules only, 0 when none)",
+            "format": "int32",
+            "readOnly": true,
             "type": "integer"
           },
           "isDefault": {
@@ -81180,6 +82556,16 @@
         "readOnly": true,
         "type": "object"
       },
+      "PreviousYearTaxReturnFetched": {
+        "properties": {
+          "pdfMissing": {
+            "description": "The Tax Administration sent no PDF of the tax return, so a PDF from an earlier fetch is kept",
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PriceModel": {
         "properties": {
           "activityCount": {
@@ -84007,7 +85393,7 @@
             "type": "integer"
           },
           "netPriceCurrency": {
-            "description": "Net (purchase) price in the product currency, to seed the unit cost",
+            "description": "Net (purchase) price in the project currency, to seed the unit cost",
             "readOnly": true,
             "type": "number"
           },
@@ -84017,14 +85403,9 @@
             "type": "string"
           },
           "salesPriceCurrency": {
-            "description": "Sales price in the product currency, to seed the income unit price (only used when same currency as project)",
+            "description": "Sales price in the project currency, to seed the income unit price",
             "readOnly": true,
             "type": "number"
-          },
-          "sameCurrencyAsProject": {
-            "description": "Whether the product's currency matches the project's currency",
-            "readOnly": true,
-            "type": "boolean"
           },
           "vatTypeDisplay": {
             "description": "Human-readable label for the product's VAT type",
@@ -86008,6 +87389,91 @@
         "readOnly": true,
         "type": "object"
       },
+      "ProjectInvoicingPlan": {
+        "properties": {
+          "currencyCode": {
+            "description": "Code of the project's currency, which all amounts are in.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectInvoicingPlanRow"
+            },
+            "maxItems": 500,
+            "minItems": 0,
+            "type": "array"
+          },
+          "unplannedInvoiceCount": {
+            "description": "Number of the project's uncharged invoices that are not part of the plan. Creating a row deletes them, approved ones included.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ProjectInvoicingPlanRow": {
+        "properties": {
+          "amountFeeCurrency": {
+            "description": "Fee amount. The invoice adds the project's markup percent on top of it. A new row needs an on-account amount or a fee amount; 0 clears it.",
+            "type": "number"
+          },
+          "amountOnAccountCurrency": {
+            "description": "On-account amount. A new row needs an on-account amount or a fee amount; 0 clears it.",
+            "type": "number"
+          },
+          "amountOtherCurrency": {
+            "description": "Order lines and other costs on the row's invoice.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "comment": {
+            "description": "Comment shown on the row.",
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "date": {
+            "description": "Invoice date. Required on a new row. The row is left out of project invoicing until the invoicing period reaches this date.",
+            "type": "string"
+          },
+          "detailsVersion": {
+            "description": "The version of the row's amounts and comment as last read. Required to change or delete a row, like version.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "Id of the row's invoice. Leave out to create a row; send it to change or delete one.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "invoiceNumber": {
+            "description": "Invoice number of a charged row. Left out on a planned row and on the historical invoice.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "isCharged": {
+            "description": "True when the invoice is charged. A charged row cannot be changed or deleted.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "isDeleted": {
+            "description": "Set to true on PUT to delete the row. A GET leaves it out.",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The invoice's version as last read. Required to change or delete a row: the save is refused with a conflict if the row changed since.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ProjectManager": {
         "properties": {
           "canInvoice": {
@@ -86038,6 +87504,9 @@
             "description": "Total amount on order line including VAT in the order's currency",
             "readOnly": true,
             "type": "number"
+          },
+          "budgetOrderLine": {
+            "$ref": "#/components/schemas/ProjectOrderLine"
           },
           "changes": {
             "items": {
@@ -86514,6 +87983,11 @@
             "readOnly": true,
             "type": "array"
           },
+          "canCreateProduct": {
+            "description": "Whether the current user may create a product from the product dropdown",
+            "readOnly": true,
+            "type": "boolean"
+          },
           "chargeAllChargedCount": {
             "description": "Of chargeAllEligibleCount, the lines that are chargeable",
             "format": "int32",
@@ -86704,6 +88178,17 @@
             "format": "int32",
             "readOnly": true,
             "type": "integer"
+          },
+          "undeletableLineIds": {
+            "description": "Lines matching the filters that the bulk delete skips",
+            "items": {
+              "description": "Lines matching the filters that the bulk delete skips",
+              "format": "int64",
+              "readOnly": true,
+              "type": "integer"
+            },
+            "readOnly": true,
+            "type": "array"
           },
           "vatTypes": {
             "items": {
@@ -87536,7 +89021,7 @@
             "type": "boolean"
           },
           "showSummary": {
-            "description": "Show the Totals card (legacy showSummary = !hideProductNetPrice)",
+            "description": "Net-price access: cost figures and the grand total are served (legacy showSummary = !hideProductNetPrice)",
             "type": "boolean"
           },
           "totalCostCurrency": {
@@ -89294,7 +90779,7 @@
         "type": "object"
       },
       "PurchaseOrder": {
-        "description": "The purchase order to attach the orderline.",
+        "description": "The Logistics purchase order a purchase is ordered on. Set with PUT /spendRequest/{id}/:linkPurchaseOrder.",
         "properties": {
           "attachment": {
             "$ref": "#/components/schemas/Document"
@@ -89637,6 +91122,7 @@
         "type": "object"
       },
       "PurchaseOrderline": {
+        "description": "Order lines tied to the purchase order",
         "properties": {
           "amountExcludingVatCurrency": {
             "description": "Total amount on order line excluding VAT in the order's currency",
@@ -89716,6 +91202,7 @@
             "type": "integer"
           }
         },
+        "readOnly": true,
         "type": "object"
       },
       "RP2EmployeeAvailableTime": {
@@ -91225,6 +92712,36 @@
         },
         "type": "object"
       },
+      "ReconciliationSummary": {
+        "description": "Bank transactions waiting in the company's open bank reconciliations whose period starts within the last 12 months, this month included. Months without a reconciliation yet (it is created when the month is opened on the bank reconciliation page) are not counted. All counts are zero while the summary is switched off.",
+        "properties": {
+          "accountCount": {
+            "description": "Bank accounts those transactions are on.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "autoPostingSuggestionCount": {
+            "description": "Of transactionCount, those with an AutoPosting suggestion waiting for approval and no match suggestion.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "suggestedMatchCount": {
+            "description": "Of transactionCount, those with a match suggestion waiting for approval.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "transactionCount": {
+            "description": "Bank transactions without an approved match, in reconciliations whose period starts within the last 12 months.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ReconciliationValidation": {
         "properties": {
           "message": {
@@ -91271,6 +92788,9 @@
             },
             "readOnly": true,
             "type": "array"
+          },
+          "missedDays": {
+            "$ref": "#/components/schemas/RecurringOrderMissedDays"
           },
           "order": {
             "$ref": "#/components/schemas/Order"
@@ -91624,6 +93144,14 @@
             "readOnly": true,
             "type": "integer"
           },
+          "invoices": {
+            "description": "The invoices sent for this billing period: the period's own invoice first, then invoices for days order lines missed in it. Empty when nothing is sent yet.",
+            "items": {
+              "$ref": "#/components/schemas/RecurringOrderInvoiceHistoryInvoice"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
           "sendingDate": {
             "description": "Date the invoice was sent to the customer.",
             "readOnly": true,
@@ -91648,6 +93176,50 @@
         "readOnly": true,
         "type": "object"
       },
+      "RecurringOrderInvoiceHistoryInvoice": {
+        "description": "The invoices sent for this billing period: the period's own invoice first, then invoices for days order lines missed in it. Empty when nothing is sent yet.",
+        "properties": {
+          "amount": {
+            "description": "What this invoice bills in this billing period, including VAT in the invoice currency. Null when the invoice is credited and covers more than this period.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "canReopen": {
+            "description": "Whether this invoice can be reopened for re-invoicing. True only on the most recent invoice of the order when it is fully credited, the order is open and automatic invoicing is off.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "credited": {
+            "description": "Whether the invoice has been fully credited.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "invoiceDetailsUrl": {
+            "description": "URL to the invoice details page.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "invoiceId": {
+            "description": "Id of the invoice. Used to target the reopen action.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "invoiceNumber": {
+            "description": "Invoice number.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "sendingDate": {
+            "description": "Date the invoice was sent to the customer.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
       "RecurringOrderLine": {
         "description": "Recurring order lines belonging to this group, each with independent billing metadata.",
         "properties": {
@@ -91656,6 +93228,11 @@
             "type": "string"
           },
           "exceptions": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "firstUnbilledDate": {
+            "description": "The first day this line has not been invoiced for. Null when the line has no billing record of its own: it is then invoiced from the period after the order's last invoiced one and never for days it missed in an invoiced period.",
             "readOnly": true,
             "type": "string"
           },
@@ -91743,6 +93320,69 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "RecurringOrderMissedDays": {
+        "description": "Days order lines are not yet invoiced for in billing periods that are already invoiced. They are on the next invoice unless they are invoiced on their own.",
+        "properties": {
+          "amountExcludingVatCurrency": {
+            "description": "Sum of the lines excluding VAT in the order currency.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "amountIncludingVatCurrency": {
+            "description": "Sum of the lines including VAT in the order currency.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "lines": {
+            "description": "One line per order line and billing period. Empty when no order line has days to invoice in a period that is already invoiced.",
+            "items": {
+              "$ref": "#/components/schemas/RecurringOrderMissedDaysLine"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "sendNowAmountIncludingVatCurrency": {
+            "description": "The total including VAT of an invoice of these lines sent now. It also holds the open one-time lines when no order line is invoiced in a later period, as that invoice closes the order.",
+            "readOnly": true,
+            "type": "number"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "RecurringOrderMissedDaysLine": {
+        "description": "One line per order line and billing period. Empty when no order line has days to invoice in a period that is already invoiced.",
+        "properties": {
+          "amountExcludingVatCurrency": {
+            "description": "Line amount excluding VAT in the order currency.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "count": {
+            "description": "Invoiced count: the order line count times the share of the billing period.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "orderLineId": {
+            "description": "Id of the order line on the recurring order.",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "periodEnd": {
+            "description": "Last day the line is invoiced for.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "periodStart": {
+            "description": "First day the line is invoiced for.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
         "type": "object"
       },
       "RecurringOrderOverviewSumDTO": {
@@ -95467,6 +97107,14 @@
         },
         "type": "object"
       },
+      "ResponseWrapperAmiliOnboardingComplete": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/AmiliOnboardingComplete"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperAnnualAccount": {
         "properties": {
           "value": {
@@ -95599,6 +97247,14 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/AnomalyGroupDetail"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperAnomalyReleaseNoteAdmin": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/AnomalyReleaseNoteAdmin"
           }
         },
         "type": "object"
@@ -96557,6 +98213,14 @@
         },
         "type": "object"
       },
+      "ResponseWrapperCompanyUser": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/CompanyUser"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperCompanyVerificationType": {
         "properties": {
           "value": {
@@ -97000,14 +98664,6 @@
         },
         "type": "object"
       },
-      "ResponseWrapperDirectPostingHeldVoucher": {
-        "properties": {
-          "value": {
-            "$ref": "#/components/schemas/DirectPostingHeldVoucher"
-          }
-        },
-        "type": "object"
-      },
       "ResponseWrapperDirectPostingOpenPostProbe": {
         "properties": {
           "value": {
@@ -97092,6 +98748,30 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/DocumentArchive"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperDocumentArchiveInternal": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/DocumentArchiveInternal"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperDocumentArchiveInternalItem": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/DocumentArchiveInternalItem"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperDocumentArchiveInternalMatrikkelAddress": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/DocumentArchiveInternalMatrikkelAddress"
           }
         },
         "type": "object"
@@ -97285,6 +98965,14 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/EmployeePreferences"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperEmployeeRoleChangeResult": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/EmployeeRoleChangeResult"
           }
         },
         "type": "object"
@@ -97645,6 +99333,14 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/GroupTreeNode"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperGroupUser": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/GroupUser"
           }
         },
         "type": "object"
@@ -99428,6 +101124,14 @@
         },
         "type": "object"
       },
+      "ResponseWrapperOfficeClientInvoicing": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/OfficeClientInvoicing"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperOnDemandTripResponse": {
         "properties": {
           "value": {
@@ -99492,6 +101196,14 @@
         },
         "type": "object"
       },
+      "ResponseWrapperOverdueInvoicesPerCustomer": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/OverdueInvoicesPerCustomer"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperPageOptions": {
         "properties": {
           "value": {
@@ -99552,6 +101264,14 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/PartnerIntegrationConsent"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperPartnerIntegrationListingGuidelines": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/PartnerIntegrationListingGuidelines"
           }
         },
         "type": "object"
@@ -100076,6 +101796,14 @@
         },
         "type": "object"
       },
+      "ResponseWrapperProjectInvoicingPlan": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/ProjectInvoicingPlan"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperProjectOrderLine": {
         "properties": {
           "value": {
@@ -100472,6 +102200,14 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/ReconciliationState"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperReconciliationSummary": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/ReconciliationSummary"
           }
         },
         "type": "object"
@@ -101234,6 +102970,22 @@
         },
         "type": "object"
       },
+      "ResponseWrapperSpendRequest": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/SpendRequest"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperSpendRequestContext": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/SpendRequestContext"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperSseInitializationResult": {
         "properties": {
           "value": {
@@ -101267,6 +103019,22 @@
               "TRIAL"
             ],
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperSticosAccessChangeResult": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/SticosAccessChangeResult"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperSticosUserOverviewResult": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/SticosUserOverviewResult"
           }
         },
         "type": "object"
@@ -101955,6 +103723,14 @@
         },
         "type": "object"
       },
+      "ResponseWrapperTripletexAsCustomerNumber": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/TripletexAsCustomerNumber"
+          }
+        },
+        "type": "object"
+      },
       "ResponseWrapperTripletexCompanyBuilder": {
         "properties": {
           "value": {
@@ -102007,6 +103783,14 @@
         "properties": {
           "value": {
             "$ref": "#/components/schemas/TripletexInvoicingOverviewDTO"
+          }
+        },
+        "type": "object"
+      },
+      "ResponseWrapperTripletexNextInvoicePreviewDTO": {
+        "properties": {
+          "value": {
+            "$ref": "#/components/schemas/TripletexNextInvoicePreviewDTO"
           }
         },
         "type": "object"
@@ -102847,6 +104631,20 @@
             "readOnly": true,
             "type": "string"
           },
+          "companyId": {
+            "description": "The group company of a COMPANY row; null for other rows",
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "companyRows": {
+            "description": "ACCOUNT rows of a consolidated (group) report: one COMPANY row per group company with activity on the account, holding that company's part of the values; null otherwise",
+            "items": {
+              "$ref": "#/components/schemas/ResultReportRow"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
           "displayedNegative": {
             "description": "True when this row's containing group has displayNegative=true (server already applied the sign flip to values)",
             "readOnly": true,
@@ -102889,7 +104687,8 @@
               "GROUP_HEADER",
               "GROUP_SUM",
               "ACCOUNT",
-              "GRAND_TOTAL"
+              "GRAND_TOTAL",
+              "COMPANY"
             ],
             "readOnly": true,
             "type": "string"
@@ -103590,6 +105389,33 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "RoleProxyCandidate": {
+        "properties": {
+          "customerIds": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "displayName": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "isRobot": {
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "readOnly": true,
         "type": "object"
       },
       "RoleProxyContext": {
@@ -105496,6 +107322,16 @@
             "readOnly": true,
             "type": "integer"
           },
+          "accountNumber": {
+            "description": "Number of the ledger account the payment is posted from, empty when there is none.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bankAccountNumber": {
+            "description": "Bank account number of that ledger account, empty when there is none.",
+            "readOnly": true,
+            "type": "string"
+          },
           "currency": {
             "$ref": "#/components/schemas/Currency"
           },
@@ -106563,7 +108399,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "readOnly": true,
             "type": "string"
@@ -106737,7 +108574,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "readOnly": true,
             "type": "string"
@@ -108726,14 +110564,17 @@
             "type": "integer"
           },
           "eventType": {
-            "description": "RESERVE_TO_SHARE_CAPITAL or SHARE_CAPITAL_TO_RESERVE",
+            "description": "RESERVE_TO_SHARE_CAPITAL, SHARE_CAPITAL_TO_RESERVE or NOMINAL_VALUE_INCREASE",
             "readOnly": true,
             "type": "string"
           },
           "problem": {
             "enum": [
               "NO_SHARES",
-              "NOT_POSITIVE"
+              "NOT_DIVISIBLE",
+              "NOT_POSITIVE",
+              "PREMIUM_NOT_DISTRIBUTED",
+              "TRANSFERRING_COMPANY_ISIN_AND_SHARE_CLASS"
             ],
             "readOnly": true,
             "type": "string"
@@ -109170,6 +111011,13 @@
               "RESERVE_TO_SHARE_CAPITAL_INCREASE",
               "SHARE_CAPITAL_TO_RESERVE_PAID_IN_REDUCTION",
               "SHARE_CAPITAL_TO_RESERVE_BONUS_ISSUED_REDUCTION",
+              "NOMINAL_VALUE_INCREASE_SHARE_CAPITAL",
+              "NOMINAL_VALUE_INCREASE_PREMIUM",
+              "NOMINAL_VALUE_INCREASE_TRANSACTION_TYPE",
+              "NOMINAL_VALUE_INCREASE_TRANSFERRING_COMPANY_ORG_NO",
+              "NOMINAL_VALUE_INCREASE_TRANSFERRING_COMPANY_ISIN",
+              "NOMINAL_VALUE_INCREASE_TRANSFERRING_COMPANY_SHARE_CLASS",
+              "NOMINAL_VALUE_INCREASE_SHAREHOLDER_PREMIUM",
               "CONTACT_NAME",
               "CONTACT_ROLE",
               "CONTACT_EMAIL",
@@ -110971,6 +112819,276 @@
         },
         "type": "object"
       },
+      "SpendRequest": {
+        "description": "[PILOT] A request to have an estimated cost approved before it is spent.",
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "amount": {
+            "description": "[PILOT] Amount of the attestation",
+            "readOnly": true,
+            "type": "number"
+          },
+          "attestation": {
+            "$ref": "#/components/schemas/Attestation"
+          },
+          "attestationSteps": {
+            "items": {
+              "$ref": "#/components/schemas/AttestationStep"
+            },
+            "type": "array"
+          },
+          "canApprove": {
+            "description": "Whether the login employee is a current approver.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "canEdit": {
+            "description": "Whether the login employee may change and send the request.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "canLinkPurchaseOrder": {
+            "description": "Whether the login employee may link the approved purchase to a purchase order.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "category": {
+            "enum": [
+              "OTHER",
+              "TRAVEL",
+              "EXPENSE",
+              "CAPEX"
+            ],
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "department": {
+            "$ref": "#/components/schemas/Department"
+          },
+          "description": {
+            "type": "string"
+          },
+          "displayName": {
+            "description": "[PILOT] Display name as a string",
+            "readOnly": true,
+            "type": "string"
+          },
+          "employee": {
+            "$ref": "#/components/schemas/Employee"
+          },
+          "estimatedAmount": {
+            "description": "The estimated cost. Approval levels are picked by this amount.",
+            "type": "number"
+          },
+          "estimatedAmountCurrency": {
+            "description": "The estimate in its currency. In another currency than the company's, estimatedAmount is worked out from it at the day's exchange rate, and locked when the request is sent.",
+            "type": "number"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/SpendRequestExpense"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "isAutoCreate": {
+            "description": "On final approval, create a draft travel report (TRAVEL) or employee expense (EXPENSE) with the title and purpose. On unless sent as false.",
+            "type": "boolean"
+          },
+          "isGoodsReceived": {
+            "description": "Whether the goods receipt on the linked purchase order is confirmed. Only on a single request.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "isReceived": {
+            "description": "Whether the purchase has been received. Set with PUT /spendRequest/{id}/:markReceived.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "overviewUrl": {
+            "description": "[PILOT] Url to access the overview in web",
+            "readOnly": true,
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/SpendRequestParticipant"
+            },
+            "maxItems": 1000,
+            "minItems": 0,
+            "type": "array"
+          },
+          "plannedDate": {
+            "description": "When the trip or purchase is planned.",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "purchaseOrder": {
+            "$ref": "#/components/schemas/PurchaseOrder"
+          },
+          "purchaseOrderAmountExVat": {
+            "description": "What the linked purchase order is for, excluding VAT. Only on a single request.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "purchaseOrderInvoicedAmountExVat": {
+            "description": "What the supplier invoices matched to the linked purchase order come to, excluding VAT. Only on a single request.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "purchaseOrderUrl": {
+            "description": "The linked purchase order's page. Only on a single request.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "quantity": {
+            "description": "How many of the item a purchase (CAPEX) is for; estimatedAmount is the total. 1 for other types.",
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "REJECTED",
+              "DELIVERED",
+              "APPROVED"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "supplierInvoice": {
+            "$ref": "#/components/schemas/SupplierInvoice"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "urlDetails": {
+            "description": "[PILOT] Url to access the view in web",
+            "readOnly": true,
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SpendRequestContext": {
+        "description": "[PILOT] The login employee's spend request access.",
+        "properties": {
+          "canCreate": {
+            "description": "May create spend requests on their own behalf.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "isCompanyAdmin": {
+            "description": "Company admin: sees every sent request. Only the owner changes or deletes a request.",
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SpendRequestExpense": {
+        "description": "[PILOT] A travel report or employee expense linked to a spend request.",
+        "properties": {
+          "amountExVat": {
+            "description": "The total excluding VAT.",
+            "readOnly": true,
+            "type": "number"
+          },
+          "id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "isTravelReport": {
+            "description": "True for a travel report, false for an employee expense.",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "number": {
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "ALL",
+              "REJECTED",
+              "OPEN",
+              "APPROVED",
+              "SALARY_PAID",
+              "DELIVERED"
+            ],
+            "readOnly": true,
+            "type": "string"
+          },
+          "title": {
+            "description": "The report's display name without its number: its title, or what it is for when it has none.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "url": {
+            "description": "Where to open it.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
+      "SpendRequestParticipant": {
+        "description": "[PILOT] Someone who takes part in what the spend request is for: an employee or contact, or a name typed as free text.",
+        "properties": {
+          "displayName": {
+            "description": "The participant as shown: an employee or contact with their department, a guest marked as a guest.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "employeeId": {
+            "description": "ID of the employee or contact, or 0 for a participant given by name only.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The participant's name. Sent with employeeId 0 for a guest.",
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "url": {
+            "description": "Link to the employee or contact, or null for a participant given by name only.",
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SseInitializationResult": {
         "properties": {
           "contextId": {
@@ -111202,6 +113320,20 @@
         },
         "type": "object"
       },
+      "SticosAccessChangeResult": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "errorMessage": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/SticosUserOverviewUser"
+          }
+        },
+        "type": "object"
+      },
       "SticosConversationMessage": {
         "properties": {
           "changes": {
@@ -111287,6 +113419,65 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      },
+      "SticosUserOverviewResult": {
+        "properties": {
+          "chargeStartDate": {
+            "type": "string"
+          },
+          "companyHasSticosModule": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "errorMessage": {
+            "type": "string"
+          },
+          "monthlyPricePerUser": {
+            "readOnly": true,
+            "type": "number"
+          },
+          "sticosApplies": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/SticosUserOverviewUser"
+            },
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SticosUserOverviewUser": {
+        "properties": {
+          "eligible": {
+            "type": "boolean"
+          },
+          "employeeId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "hasLicense": {
+            "type": "boolean"
+          },
+          "licenseEndDate": {
+            "type": "string"
+          },
+          "licenseStartDate": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "readOnly": true,
         "type": "object"
       },
       "Stock": {
@@ -117097,6 +119288,11 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "isAuthCost": {
+            "description": "Whether the logged-in employee is employee or wage admin for the company or their department, and so may see the hourly cost, and any cost or margin worked out from it, of at least some employees. Lets the frontend decide whether to surface cost and margin UI (columns).",
+            "readOnly": true,
+            "type": "boolean"
+          },
           "isAuthTimeInsight": {
             "description": "Whether the logged-in employee may use Time Insight / Hour statistics.",
             "readOnly": true,
@@ -120219,6 +122415,31 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "announcedBankruptcyDate": {
+            "description": "The date the bankruptcy was opened, as the announcement says. Empty when it does not say.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "announcedTrusteeEmails": {
+            "description": "The addresses the announcement says claims are to be sent to, in its order; usually one. Give one of them as trusteeEmail to notify the trustee. Empty with announcedTrusteeName.",
+            "items": {
+              "description": "The addresses the announcement says claims are to be sent to, in its order; usually one. Give one of them as trusteeEmail to notify the trustee. Empty with announcedTrusteeName.",
+              "readOnly": true,
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "announcedTrusteeName": {
+            "description": "On a dry run without trusteeEmail: the trustee as Brreg's announcement that the bankruptcy was opened (kunngjøring om konkursåpning) names them, often with a title such as 'Adv.'. Empty when there is no such announcement with an email address, or Brreg did not answer.",
+            "readOnly": true,
+            "type": "string"
+          },
+          "announcementUrl": {
+            "description": "The announcement on brreg.no. Empty with announcedTrusteeName.",
+            "readOnly": true,
+            "type": "string"
+          },
           "customerId": {
             "description": "The Tripletex customer id.",
             "format": "int64",
@@ -120337,7 +122558,7 @@
             "type": "boolean"
           },
           "trusteeEmail": {
-            "description": "The trustee's (bostyrer's) email address. The trustee gets the notice with the customer's open invoices from Tripletex AS. Leave out to notify only the account's administrators.",
+            "description": "The trustee's (bostyrer's) email address. The trustee gets the notice with the customer's open invoices from Tripletex AS. Leave out to notify only the account's administrators; a dry run then returns the trustee's address from Brreg's announcement of the bankruptcy, when there is one.",
             "type": "string"
           }
         },
@@ -120722,6 +122943,11 @@
           },
           "isTripletexSuspended": {
             "description": "Flag for checking if Tripletex is currently suspended.",
+            "type": "boolean"
+          },
+          "mayCreateClientAccount": {
+            "description": "True if the logged-in user may create a client account from this customer card, and so chooses between connecting and creating. False for an auditor-only office.",
+            "readOnly": true,
             "type": "boolean"
           },
           "otherAccountWithOwnOrgNumberName": {
@@ -122028,6 +124254,11 @@
             },
             "readOnly": true,
             "type": "array"
+          },
+          "writeAccessEndDate": {
+            "description": "With write access, the account's new end date, the last day of write access. Empty when the account is reopened without an end date, and with read-only access.",
+            "readOnly": true,
+            "type": "string"
           }
         },
         "type": "object"
@@ -122043,6 +124274,10 @@
           "dryRun": {
             "description": "Validate and return what would happen, without changing anything. A refusal is then answered with refused and refusalReasons rather than an error. Default false.",
             "type": "boolean"
+          },
+          "endDate": {
+            "description": "With write access, the account's new end date, applied as Close account applies it: the purchases end on it, so invoicing stops there. Null reopens without an end date. Same rules as Close account: a date before today is refused unless the user has senior technical support or invoice support, and is refused when the account has a purchase after it. The reopen buys the purchases again from today when the end date has passed, when newPackage is needed, and when read-only access is still running, so there any date before today is refused. It also buys again from today some modules it replaces (e.g. Pluss with Smart); the dry run does not see those, and a date before them is refused only by the reopen itself. Refused with readOnlyAccess.",
+            "type": "string"
           },
           "newPackage": {
             "description": "The id of the package to reopen with (e.g. SMART). Required when the previous package is missing or no longer available to the customer, and refused otherwise. The refusal for a missing newPackage lists the ids the customer may get.",
@@ -122672,6 +124907,32 @@
           }
         },
         "readOnly": true,
+        "type": "object"
+      },
+      "TripletexAsCustomerNumber": {
+        "properties": {
+          "customerNumber": {
+            "description": "The next free customer number: saved on the card, or on a dry run the number it would get now.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "previousCustomerNumber": {
+            "description": "The customer number the card had, 0 for none.",
+            "format": "int32",
+            "readOnly": true,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "TripletexCompanyBuilder": {
@@ -123417,7 +125678,9 @@
               "START_ASK_ASSISTANT",
               "START_NEEDS_YOU",
               "START_JOBS",
-              "ASSISTANT_PAGE"
+              "ASSISTANT_PAGE",
+              "ASSISTANT_ONBOARDING_GUIDE",
+              "START_DEADLINES"
             ],
             "readOnly": true,
             "type": "string"
@@ -123746,6 +126009,37 @@
         "readOnly": true,
         "type": "object"
       },
+      "TripletexInvoicePreviewOrderDTO": {
+        "description": "One order of the previewed invoice",
+        "properties": {
+          "amountExVat": {
+            "readOnly": true,
+            "type": "number"
+          },
+          "comment": {
+            "description": "The comment the invoice would print for this order",
+            "readOnly": true,
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/TripletexInvoiceOrderGroupDTO"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "periodEnd": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "periodStart": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "readOnly": true,
+        "type": "object"
+      },
       "TripletexInvoicingOverviewDTO": {
         "description": "Read-only invoices and orders overview for a Tripletex customer",
         "properties": {
@@ -123764,6 +126058,62 @@
             },
             "readOnly": true,
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TripletexNextInvoicePreviewDTO": {
+        "description": "A preview of the next Tripletex invoice: the orders the order job would make, built and thrown away. Nothing is saved or sent.",
+        "properties": {
+          "amountExVat": {
+            "readOnly": true,
+            "type": "number"
+          },
+          "customerId": {
+            "format": "int64",
+            "readOnly": true,
+            "type": "integer"
+          },
+          "invoiced": {
+            "description": "False when the order job would make no invoice of these orders: nothing to invoice, or below minimumAmountExVat. messages says why",
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "messages": {
+            "description": "Why nothing would be invoiced, in the order job's words",
+            "items": {
+              "description": "Why nothing would be invoiced, in the order job's words",
+              "readOnly": true,
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "minimumAmountExVat": {
+            "description": "The smallest amount ex VAT the account is invoiced for. A smaller sum is carried over to a later invoice",
+            "readOnly": true,
+            "type": "number"
+          },
+          "orderDate": {
+            "description": "The earliest day the order job would make the invoice: today when the next period is already due, otherwise the first day it is. The job runs each account on its own invoicing day, so the invoice can come some days later",
+            "readOnly": true,
+            "type": "string"
+          },
+          "orders": {
+            "description": "One order per period and set of prices, as the invoice prints them",
+            "items": {
+              "$ref": "#/components/schemas/TripletexInvoicePreviewOrderDTO"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "transactionsCountedUntil": {
+            "description": "Transactions are counted up to this moment. The real invoice counts up to the day it is made, so usage lines grow until then",
+            "readOnly": true,
+            "type": "string"
+          },
+          "yearEnd": {
+            "$ref": "#/components/schemas/TripletexInvoicePreviewOrderDTO"
           }
         },
         "type": "object"
@@ -124051,7 +126401,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -124366,7 +126717,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -124801,7 +127153,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -125020,7 +127373,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -125230,7 +127584,7 @@
         "type": "object"
       },
       "TripletexPricingElementTotalDTO": {
-        "description": "The engine's total for one pricing element type across every active module. Not given for user fees, which depend on how many users the account has",
+        "description": "The engine's total for one pricing element type across every active module, with a per-voucher price that a package-bundled voucher automation tier copies from its plain twin counted once, as billing does. Not given for user fees, which depend on how many users the account has",
         "properties": {
           "actualPrice": {
             "readOnly": true,
@@ -125532,7 +127886,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -125821,7 +128176,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -126085,7 +128441,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -126481,7 +128838,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -126674,7 +129032,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -126723,7 +129082,7 @@
             "type": "string"
           },
           "totalsByElementType": {
-            "description": "The engine's totals per pricing element, user fees excepted",
+            "description": "The engine's totals per pricing element, user fees excepted; see TripletexPricingElementTotal",
             "items": {
               "$ref": "#/components/schemas/TripletexPricingElementTotalDTO"
             },
@@ -127033,7 +129392,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -127377,7 +129737,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -127564,7 +129925,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "type": "string"
           },
@@ -131359,6 +133721,9 @@
             "readOnly": true,
             "type": "integer"
           },
+          "actualActionEmployee": {
+            "$ref": "#/components/schemas/PaymentActor"
+          },
           "changes": {
             "items": {
               "$ref": "#/components/schemas/Change"
@@ -132182,7 +134547,7 @@
             "type": "boolean"
           },
           "expensePostingMode": {
-            "description": "How the company's supplier invoices book expense postings: PER_ORDER_LINE, SIMPLIFIED (one cost line per VAT type, no order-line tabs, FOX-442) or PER_COST_LINE (FOX-662).",
+            "description": "How the company's supplier invoices book expense postings: PER_ORDER_LINE, SIMPLIFIED (cost lines grouped per VAT type and coding, no order-line tabs, FOX-442) or PER_COST_LINE (FOX-662).",
             "enum": [
               "PER_ORDER_LINE",
               "SIMPLIFIED",
@@ -132489,7 +134854,8 @@
               "ABSENCE",
               "START",
               "BILAG_0_250_start",
-              "BILAG_0_250_START_AUTOMATION"
+              "BILAG_0_250_START_AUTOMATION",
+              "AMILI_DEBT_COLLECTION"
             ],
             "readOnly": true,
             "type": "string"
@@ -132550,7 +134916,7 @@
             "type": "string"
           },
           "useSimplifiedSupplierInvoice": {
-            "description": "Whether the supplier-invoice page uses the simplified Basis/Mikro layout: one cost line per VAT type, no order-line tabs, no count or unit price (FOX-442). The frontend applies it only to invoices in MIRRORED cost-line mode.",
+            "description": "Whether the supplier-invoice page uses the simplified Basis/Mikro layout: cost lines grouped per VAT type and coding, no order-line tabs, no count or unit price (FOX-442). The frontend applies it only to invoices in MIRRORED cost-line mode.",
             "readOnly": true,
             "type": "boolean"
           },
@@ -165916,6 +168282,46 @@
         "tags": [
           "project/projectActivity"
         ]
+      },
+      "post": {
+        "operationId": "ProjectProjectActivityList_postList",
+        "requestBody": {
+          "content": {
+            "application/json; charset=utf-8": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/ProjectActivity"
+                },
+                "maxItems": 1000,
+                "minItems": 0,
+                "type": "array"
+              }
+            }
+          },
+          "description": "JSON representing a list of new objects to be created. Should not have ID and version set.",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResponseProjectActivity"
+                }
+              }
+            },
+            "description": "successfully created"
+          }
+        },
+        "security": [
+          {
+            "tokenAuthScheme": []
+          }
+        ],
+        "summary": "Add project activities. Multiple project activities can be sent in the same request.",
+        "tags": [
+          "project/projectActivity"
+        ]
       }
     },
     "/project/projectActivity/{id}": {
@@ -185509,36 +187915,12 @@
   ],
   "tags": [
     {
-      "description": "API for managing reconciliation employee blocklist",
-      "name": "accountingOffice/reconciliations/blocklist"
-    },
-    {
       "description": "API for managing reconciliation controls",
       "name": "accountingOffice/reconciliations"
     },
     {
-      "description": "The period length an accounting office reconciles a client's balance in",
-      "name": "accountingOffice/reconciliations/periodSettings"
-    },
-    {
-      "description": "API for query permissions per customer",
-      "name": "accountingOffice/reconciliations/permissions"
-    },
-    {
       "description": "Penneo Digital Signature API",
       "name": "penneo"
-    },
-    {
-      "description": "Project budget tab API for internal use",
-      "name": "internal/project/budgetTab"
-    },
-    {
-      "description": "Project order lines/costs tab API for internal use",
-      "name": "internal/project/orderLinesTab"
-    },
-    {
-      "description": "Project status API for internal use",
-      "name": "internal/project/status"
     }
   ]
 }
