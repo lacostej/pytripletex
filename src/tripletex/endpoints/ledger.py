@@ -187,3 +187,29 @@ async def list_postings(
             p for p in postings if p.account and p.account.number in wanted
         ]
     return postings
+
+
+async def list_open_posts(
+    client: TripletexClient,
+    as_of: date,
+    account_number_from: int,
+    account_number_to: int | None = None,
+) -> list[Posting]:
+    """Postings still open (not closed against a counter-posting) on `as_of`.
+
+    GET /v2/ledger/posting/openPost. On 2400 a supplier invoice is a negative
+    posting with `due_date` set; its payment is positive with none.
+
+    "Open" is only as good as the company's closing: payments that were never
+    closed against their invoice stay open too, so 287 open posts on one
+    company's 2400 were mostly settled. To ask whether an invoice was paid,
+    look for a payment whose `sourceVoucher` is its voucher.
+    """
+    params = {
+        "date": as_of.isoformat(),
+        "accountNumberFrom": str(account_number_from),
+        "accountNumberTo": str(account_number_to or account_number_from),
+        "fields": _POSTING_FIELDS + ",voucher(id,number,year),termOfPayment",
+    }
+    values = await paginate(client, "/v2/ledger/posting/openPost", params=params)
+    return [Posting.model_validate(p) for p in values]

@@ -201,6 +201,9 @@ class Posting(BaseModel):
     department: Optional[dict] = None
     project: Optional[dict] = None
     row: Optional[int] = None
+    # Only requested by `list_open_posts`; `None` elsewhere.
+    voucher: Optional[dict] = None
+    due_date: Optional[datetime.date] = Field(default=None, alias="termOfPayment")
 
     model_config = {"populate_by_name": True}
 

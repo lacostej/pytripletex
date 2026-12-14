@@ -18,6 +18,7 @@ from tripletex.client import TripletexClient
 from tripletex.config import TripletexConfig
 from tripletex.endpoints.ledger import (
     list_accounts,
+    list_open_posts,
     list_postings,
     list_vat_types,
     list_voucher_types,
@@ -318,3 +319,36 @@ class TestOpenItemAccounts:
         await list_accounts(_client(handler))
 
         assert "isCloseable" in seen[0].params["fields"]
+
+
+class TestOpenPosts:
+    INVOICE = {
+        "id": 11,
+        "date": "2026-11-27",
+        "description": "INVOICE 1234 EXAMPLE FLOWERS SAS",
+        "account": {"number": 2400, "name": "Leverandørgjeld"},
+        "supplier": {"id": 5, "name": "EXAMPLE FLOWERS SAS"},
+        "amount": -20542.65,
+        "amountCurrency": -2106.55,
+        "currency": {"code": "USD"},
+        "voucher": {"id": 900, "number": 757, "year": 2026},
+        "termOfPayment": "2026-12-05",
+    }
+
+    async def test_reads_due_date_and_voucher(self):
+        seen = {}
+        rows = _rows(self.INVOICE)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.update(path=request.url.path, params=dict(request.url.params))
+            return rows(request)
+
+        (p,) = await list_open_posts(_client(handler), datetime.date(2026, 12, 14), 2400)
+
+        assert seen["path"] == "/v2/ledger/posting/openPost"
+        assert seen["params"]["date"] == "2026-12-14"
+        assert seen["params"]["accountNumberFrom"] == "2400"
+        assert seen["params"]["accountNumberTo"] == "2400"
+        assert p.due_date == datetime.date(2026, 12, 5)
+        assert p.voucher["id"] == 900
+        assert p.amount == Decimal("-20542.65")
